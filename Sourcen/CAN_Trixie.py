@@ -4,6 +4,8 @@ import os
 import sys
 import ctypes
 import random
+import math
+import time
 
 try:
     import tkinter as tk
@@ -28,6 +30,8 @@ class _CGRect(ctypes.Structure):
 
 _mac_draw_class = None
 _mac_draw_callback = None
+_mac_glint_class = None
+_mac_glint_callback = None
 
 
 class _MacTrixieOverlay(object):
@@ -82,6 +86,9 @@ class _MacTrixieOverlay(object):
         self.send(self.image_view, 'setImage:', image, restype=None)
         self.send(self.image_view, 'setImageScaling:', (ctypes.c_long, 3), restype=None)
         self.send(self.content, 'addSubview:', self.image_view, restype=None)
+        self.glint = self.send(self.send(self._glint_view_class(), 'alloc'), 'initWithFrame:',
+                               (_CGRect, _CGRect(_CGPoint(157, 68), _CGSize(4, 4))))
+        self.send(self.content, 'addSubview:', self.glint, restype=None)
         self.send(image, 'release', restype=None)
         self.send(self.panel, 'orderOut:', None, restype=None)
         self._animation_id = None
@@ -147,6 +154,30 @@ class _MacTrixieOverlay(object):
             _mac_draw_class = new_class
         return _mac_draw_class
 
+    def _glint_view_class(self):
+        global _mac_glint_class, _mac_glint_callback
+        if _mac_glint_class is None:
+            def draw_glint(view, selector, rect):
+                try:
+                    white = self.send(self.cls('NSColor'), 'colorWithCalibratedRed:green:blue:alpha:',
+                                      (ctypes.c_double, 1.0), (ctypes.c_double, 1.0),
+                                      (ctypes.c_double, 0.96), (ctypes.c_double, 1.0))
+                    dot = self.send(self.cls('NSBezierPath'), 'bezierPathWithOvalInRect:',
+                                    (_CGRect, _CGRect(_CGPoint(0, 0), _CGSize(4, 4))))
+                    self.send(white, 'setFill', restype=None)
+                    self.send(dot, 'fill', restype=None)
+                except Exception:
+                    pass
+
+            _mac_glint_callback = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, _CGRect)(draw_glint)
+            new_class = self.objc.objc_allocateClassPair(self.cls('NSView'), b'CANtrixTrixieGlintView', 0)
+            self.objc.class_addMethod(new_class, self.sel('drawRect:'),
+                                      ctypes.cast(_mac_glint_callback, ctypes.c_void_p),
+                                      b'v@:{CGRect={CGPoint=dd}{CGSize=dd}}')
+            self.objc.objc_registerClassPair(new_class)
+            _mac_glint_class = new_class
+        return _mac_glint_class
+
     def set_text(self, text):
         self.send(self.text, 'setStringValue:', self.string(text), restype=None)
         self.send(self.bubble, 'setNeedsDisplay:', (ctypes.c_bool, True), restype=None)
@@ -158,6 +189,7 @@ class _MacTrixieOverlay(object):
         self.visible = True
         screen_w = self.parent.winfo_screenwidth()
         x = max(0, screen_w - 340 - 24)
+        self._panel_x = x
         self._set_origin(x, 24)
         self.send(self.panel, 'orderFrontRegardless', restype=None)
         self._animate()
@@ -165,10 +197,26 @@ class _MacTrixieOverlay(object):
     def _animate(self):
         if not self.visible:
             return
-        self._bob = not self._bob
-        y = 2 if self._bob else 5
+        phase = time.monotonic() * 2.2
+        y = 3.5 + math.sin(phase) * 2.0
         self.send(self.image_view, 'setFrameOrigin:', (_CGPoint, _CGPoint(77, y)), restype=None)
-        self._animation_id = self.parent.after(650, self._animate)
+        try:
+            mouse_x = self.parent.winfo_pointerx()
+            mouse_y = self.parent.winfo_pointery()
+            screen_h = self.parent.winfo_screenheight()
+            center_x = self._panel_x + 170
+            center_y = 24 + 85
+            dx = mouse_x - center_x
+            dy = (screen_h - mouse_y) - center_y
+            tilt = max(-9.0, min(9.0, dx * 0.045 + dy * 0.012))
+            self.send(self.image_view, 'setFrameRotation:', (ctypes.c_double, tilt), restype=None)
+            look_x = max(-2.0, min(2.0, dx / 85.0))
+            look_y = max(-1.5, min(1.5, dy / 100.0))
+            self.send(self.glint, 'setFrameOrigin:',
+                      (_CGPoint, _CGPoint(157 + look_x, 68 + look_y)), restype=None)
+        except tk.TclError:
+            pass
+        self._animation_id = self.parent.after(55, self._animate)
 
     def hide(self):
         self.visible = False
@@ -219,6 +267,8 @@ if tk is not None:
                                            highlightthickness=0, cursor='fleur')
             self.figure_canvas.pack(padx=2, pady=(0, 2))
             self._image = self.figure_canvas.create_image(160, 90, image=self.trixie_image, tags=('trixie',))
+            self._look_dot = self.figure_canvas.create_oval(145, 71, 149, 75, fill='#fffaf0', outline='',
+                                                            tags=('look',))
             self.window.bind('<ButtonPress-1>', self._drag_start)
             self.window.bind('<B1-Motion>', self._drag_move)
             self.window.bind('<Double-Button-1>', lambda event: self.hide())
@@ -244,8 +294,19 @@ if tk is not None:
             if not self.window.winfo_exists():
                 return
             self._bob = not self._bob
-            self.figure_canvas.move(self._image, 0, -3 if self._bob else 3)
+            try:
+                pointer_x = self.window.winfo_pointerx() - self.window.winfo_rootx()
+                pointer_y = self.window.winfo_pointery() - self.window.winfo_rooty() - 112
+                look_x = max(-2, min(2, (pointer_x - 160) / 80.0))
+                look_y = max(-1, min(1, (73 - pointer_y) / 90.0))
+            except tk.TclError:
+                look_x = look_y = 0
+            bob = math.sin(time.monotonic() * 2.2) * 2
+            self.figure_canvas.coords(self._image, 160 + look_x * 0.8, 90 + bob)
+            self.figure_canvas.coords(self._look_dot, 145 + look_x, 71 + look_y,
+                                      149 + look_x, 75 + look_y)
             self.figure_canvas.tag_raise('trixie')
+            self.figure_canvas.tag_raise('look')
             if self.window.wm_state() != 'withdrawn':
                 self.window.attributes('-topmost', True)
             self._animation_id = self.window.after(650, self._animate)
