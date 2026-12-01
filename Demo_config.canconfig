@@ -1,5 +1,6 @@
 {
   "vector_io": null,
+  "ble_variables": [],
   "format": "CANtrix",
   "version": 1,
   "docked": true,
@@ -33,7 +34,7 @@
   "channel": "1",
   "windows": {
     "main": {
-      "geometry": "1873x1062+13+45"
+      "geometry": "1920x1106+0+39"
     },
     "trace_viewer": {
       "open": true,
@@ -73,6 +74,7 @@
         },
         "secondCursor": false,
         "cursor2Time": null,
+        "showErrorValues": false,
         "traceIndex": 0,
         "traces": [
           {
@@ -214,6 +216,7 @@
         },
         "secondCursor": false,
         "cursor2Time": null,
+        "showErrorValues": false,
         "traceIndex": 0,
         "traces": [
           {

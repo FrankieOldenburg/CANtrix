@@ -94,6 +94,21 @@ def panel_number(key):
     return 1 if key == 'panel_viewer' else int(key.rsplit('_', 1)[1])
 
 
+def config_windows(config):
+    """Window states from a configuration, migrating the former combined Trace/Graph Viewer."""
+    windows = dict(config.get('windows')) if isinstance(config.get('windows'), dict) else {}
+    old = windows.get('trace_viewer')
+    if isinstance(old, dict) and 'graph_viewer' not in windows:
+        old_settings = old.get('settings') if isinstance(old.get('settings'), dict) else {}
+        if 'show_graph' in old_settings or 'show_trace' in old_settings:
+            if old_settings.get('show_graph') is not False:
+                windows['graph_viewer'] = dict(old, settings=dict(old_settings, geometry=None))
+                windows['graph_viewer']['settings'].pop('geometry')
+            if old_settings.get('show_trace') is False:
+                windows['trace_viewer'] = dict(old, open=False)
+    return windows
+
+
 def window_title(key):
     return 'Panel Viewer' if is_panel_key(key) else WINDOW_TITLES[key]
 
@@ -2084,6 +2099,11 @@ if tk is not None:
                 return [dict(entry, path=rel(entry['path'])) for entry in entries]
 
             windows = {'main': {'geometry': window_geometry(self.root)}}
+            status_dock = self.settings.get('dock', {}).get('status')
+            if isinstance(self.status_host, FloatingPane):
+                status_dock = self.status_host.geometry_dict()
+            if isinstance(status_dock, dict):
+                windows['status'] = {'dock': status_dock}
             generator = self.windows['generator'][1].collect_entries() if 'generator' in self.windows \
                 else self.generator_entries
             # Panel windows are saved by position (panel_viewer, panel_viewer_2, …), like the list of panels.
@@ -2531,22 +2551,19 @@ if tk is not None:
             self._config_generation += 1
             generation = self._config_generation
 
-            windows = dict(config.get('windows')) if isinstance(config.get('windows'), dict) else {}
-            old = windows.get('trace_viewer')
-            if isinstance(old, dict) and 'graph_viewer' not in windows:
-                # Older configuration: one Trace Viewer with the sections trace and graph.
-                old_settings = old.get('settings') if isinstance(old.get('settings'), dict) else {}
-                if old_settings.get('show_graph') is not False:
-                    windows['graph_viewer'] = dict(old, settings=dict(old_settings, geometry=None))
-                    windows['graph_viewer']['settings'].pop('geometry')
-                if old_settings.get('show_trace') is False:
-                    windows['trace_viewer'] = dict(old, open=False)
+            windows = config_windows(config)
+            status_state = windows.get('status')
+            status_dock = status_state.get('dock') if isinstance(status_state, dict) else None
+            if isinstance(status_dock, dict):
+                self.settings.setdefault('dock', {})['status'] = status_dock
             # Docked view and time controls belong to the configuration (older ones: keep the current values).
             if isinstance(config.get('docked'), bool) and self.tray is not None:
                 self._tray_docked = config['docked']  # applied when the tray is left
             elif isinstance(config.get('docked'), bool) and config['docked'] != self.docked.get():
                 self.docked.set(config['docked'])
                 self._docked_changed()
+            elif self.docked.get() and isinstance(status_dock, dict) and self.status_host is not None:
+                self._build_status()
             if config.get('speed') in SPEEDS:
                 self.speed_var.set(config['speed'])
             if isinstance(config.get('follow_cursor'), bool):

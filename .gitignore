@@ -181,3 +181,4 @@ Plugins/FBD6 Device Projection/three/BufferGeometryUtils.js
 Plugins/FBD6 Device Projection/three/GLTFLoader.js
 Plugins/FBD6 Device Projection/three/LICENSE
 Plugins/FBD6 Device Projection/three/three.module.js
+tests/test_cantrix_config.py
