@@ -1,14 +1,15 @@
 @echo off
-rem Erstellt aus dem CANtrix ein eigenstaendiges Programm (CANtrix.exe) fuer Windows mit PyInstaller.
+rem Erstellt offline aus dem CANtrix ein eigenstaendiges Programm (CANtrix.exe) fuer Windows.
 rem Start: Doppelklick auf diese Datei.
 rem Ergebnis: dist\CANtrix.exe, eine Kopie liegt im Projektordner (neben Database, Traces, Plugins ...).
 rem Die exe liest Datenbasen, Traces, Panels, Plugins und Konfigurationen aus dem Ordner, in dem sie liegt.
+rem Voraussetzung: Python und PyInstaller muessen bereits lokal installiert sein.
 
 setlocal
 cd /d "%~dp0.."
 set "PROJECT=%CD%"
 
-rem Python suchen: zuerst den Python-Launcher "py", sonst "python".
+rem Lokales Python suchen; dieses Skript installiert oder aktualisiert keine Pakete.
 set "PYTHON="
 where py >nul 2>nul && set "PYTHON=py -3"
 if not defined PYTHON (
@@ -16,44 +17,47 @@ if not defined PYTHON (
 )
 if not defined PYTHON (
     echo Python wurde nicht gefunden.
-    echo Bitte Python 3 von https://www.python.org/downloads/ installieren
-    echo und dabei "Add python.exe to PATH" anhaken.
-    goto :end
+    echo Fuer den Offline-Build muss Python bereits installiert sein.
+    goto :fail
 )
 
 echo Verwendetes Python:
 %PYTHON% --version
 echo.
 
-rem In einer virtuellen Umgebung geht --user nicht.
-set "USERFLAG=--user"
-%PYTHON% -c "import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)" && set "USERFLAG="
-
-echo PyInstaller, TRACE32-RCL, pyserial und bleak werden installiert bzw. aktualisiert ...
-%PYTHON% -m pip install %USERFLAG% --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak
+rem PyInstaller muss bereits in genau dieser Python-Installation verfuegbar sein.
+%PYTHON% -m PyInstaller --version >nul 2>nul
 if errorlevel 1 (
     echo.
-    echo Die Installation der Build-Abhaengigkeiten ist fehlgeschlagen.
-    goto :end
+    echo PyInstaller wurde fuer dieses Python nicht gefunden.
+    echo Es wurde nichts heruntergeladen oder installiert.
+    goto :fail
 )
 echo.
 
-rem python-can (fuer den Trace Recorder) nur mitnehmen, wenn es installiert ist.
+rem Zusatzpakete nur einbinden, wenn sie lokal installiert sind.
 set "EXTRA="
 %PYTHON% -c "import can" >nul 2>nul
 if errorlevel 1 (
     echo python-can ist nicht installiert: Der Trace Recorder funktioniert in der exe nicht
-    echo ^(Installation: 01 - install_python-can_Windows.bat, danach dieses Skript erneut starten^).
 ) else (
     echo python-can ist installiert und wird mit eingebunden.
-    set "EXTRA=--collect-all can"
+    call set "EXTRA=%%EXTRA%% --collect-all can"
 )
-rem bleak (fuer den BLE Monitor) ebenfalls nur, wenn es installiert ist.
+
 %PYTHON% -c "import bleak" >nul 2>nul
 if errorlevel 1 (
     echo bleak ist nicht installiert: Der BLE Monitor funktioniert in der exe nicht.
 ) else (
     call set "EXTRA=%%EXTRA%% --collect-all bleak --collect-all winrt"
+)
+
+%PYTHON% -c "import lauterbach.trace32.rcl" >nul 2>nul
+if errorlevel 1 (
+    echo TRACE32-RCL ist nicht installiert: TRACE32-Funktionen fehlen in der exe.
+) else (
+    echo TRACE32-RCL ist installiert und wird mit eingebunden.
+    call set "EXTRA=%%EXTRA%% --collect-all lauterbach.trace32.rcl"
 )
 echo.
 
@@ -75,20 +79,32 @@ if exist "%PROJECT%\build\pyinstaller" rmdir /s /q "%PROJECT%\build\pyinstaller"
     --distpath "%PROJECT%\dist" ^
     --workpath "%PROJECT%\build\pyinstaller" ^
     --specpath "%PROJECT%\build" ^
-    --collect-all lauterbach.trace32.rcl ^
     %EXTRA% ^
     "%PROJECT%\Sourcen\CANtrix.py"
 if errorlevel 1 (
     echo.
     echo Das Erstellen ist fehlgeschlagen.
-    goto :end
+    goto :fail
 )
 
 copy /y "%PROJECT%\dist\CANtrix.exe" "%PROJECT%\CANtrix.exe" >nul
+if errorlevel 1 (
+    echo.
+    echo Die exe konnte nicht in den Projektordner kopiert werden.
+    goto :fail
+)
 echo.
 echo Fertig: %PROJECT%\CANtrix.exe
+goto :end
+
+:fail
+echo.
+pause
+endlocal
+exit /b 1
 
 :end
 echo.
 pause
 endlocal
+exit /b 0
