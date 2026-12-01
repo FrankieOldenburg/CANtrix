@@ -413,6 +413,8 @@ EN = {
     'Mehr als 8 Datenbytes brauchen CAN FD (Einstellungen > CAN Trace Recorder).':
         'More than 8 data bytes need CAN FD (Settings > CAN Trace Recorder).',
     'Senden fehlgeschlagen: %s': 'Sending failed: %s',
+    'Senden nicht bestätigt: Kein anderer Teilnehmer quittiert die Nachricht (Verkabelung, Bitrate und Abschlusswiderstände prüfen).':
+        'Sending not confirmed: no other node acknowledges the message (check wiring, bit rate and termination).',
     'Datei': 'File',
     'Neue Konfiguration': 'New configuration',
     'Konfiguration laden…': 'Load configuration…',

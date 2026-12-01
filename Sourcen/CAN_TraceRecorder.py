@@ -15,6 +15,7 @@ from CAN_Language import set_text, tr
 from CAN_RecorderSettings import normalize_connection
 
 MAX_MESSAGES_PER_TICK = 2000
+SEND_TIMEOUT = 0.5  # seconds to wait for the send confirmation of the USBtingo
 
 
 OBD_TIMEOUT = 1.0
@@ -298,6 +299,8 @@ def open_bus(connection):
     if connection["interface"] == "obdlink":
         return OBDSerialBus(connection["port"], connection["serial_baud"], connection["bitrate"])
     options = {key: connection[key] for key in ("bitrate", "fd", "data_bitrate")}
+    # Sent messages come back as Tx frames with the time stamp of the device, so the trace shows them.
+    options["receive_own_messages"] = True
     if connection["interface"] == "usbtingo":
         _register_usbtingo()
         return can.Bus(interface="usbtingo", channel=connection["serial"], **options)
@@ -449,9 +452,21 @@ class Recorder(object):
         message = can.Message(arbitration_id=identifier, data=bytes(data), is_extended_id=extended,
                               is_fd=fd, bitrate_switch=fd)
         try:
-            bus.send(message)
+            if reader.connection['interface'] == 'usbtingo':
+                # Without a timeout the driver waits forever if no other node acknowledges (GUI would freeze).
+                bus.send(message, timeout=SEND_TIMEOUT)
+            else:
+                bus.send(message)
         except Exception as error:
+            if isinstance(error, getattr(can, 'CanTimeoutError', ())):
+                raise RuntimeError(tr("Senden nicht bestätigt: Kein anderer Teilnehmer quittiert die Nachricht "
+                                      "(Verkabelung, Bitrate und Abschlusswiderstände prüfen)."))
             raise RuntimeError(tr("Senden fehlgeschlagen: %s") % error)
+        if isinstance(bus, OBDSerialBus):  # the adapter returns no echo: record the sent message here
+            message.timestamp = time.time()
+            message.channel = 0
+            message.is_rx = False
+            self.queue.put(("msg", message))
 
     def _status(self, *payload):
         set_text(self.status_var, *payload)
