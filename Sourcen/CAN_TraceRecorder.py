@@ -293,6 +293,67 @@ def _register_usbtingo():
         can.util.VALID_INTERFACES = interfaces
 
 
+# Registers of the Bosch M_CAN controller in the USBtingo
+MCAN_DBTP, MCAN_CCCR, MCAN_ECR, MCAN_PSR, MCAN_TDCR = 0x0C, 0x18, 0x40, 0x44, 0x48
+MCAN_INIT, MCAN_CCE = 0x01, 0x02
+MCAN_ERRORS = {1: "Stuff-Fehler", 2: "Form-Fehler", 3: "ACK-Fehler", 4: "Bit1-Fehler", 5: "Bit0-Fehler",
+               6: "CRC-Fehler"}
+
+
+def _mcan_wait(bus, mask, value):
+    for _ in range(100):
+        if bus.mcan_register_read(MCAN_CCCR) & mask == value:
+            return True
+        time.sleep(0.002)
+    return False
+
+
+def usbtingo_delay_compensation(bus):
+    """Set the offset of the transmitter delay compensation (TDCR.TDCO) to the sample point of the data phase.
+
+    Firmware 1.2 switches the compensation on but leaves the offset at 0: the secondary sample point then lies
+    on the edge of the own echo, so frames with bit rate switch fail with bit errors in the data phase. The
+    firmware clears TDCR when it switches on, so the running controller is stopped briefly (INIT) instead."""
+    dbtp = bus.mcan_register_read(MCAN_DBTP)
+    if not dbtp & (1 << 23):  # compensation off: nothing to set
+        return
+    offset = (((dbtp >> 16) & 0x1F) + 1) * (((dbtp >> 8) & 0x1F) + 2)  # (BRP) * (sync + TSEG1) clock periods
+    offset = min(offset, 0x7F)
+    if (bus.mcan_register_read(MCAN_TDCR) >> 8) & 0x7F == offset:
+        return
+    cccr = bus.mcan_register_read(MCAN_CCCR)
+    bus.mcan_register_write(MCAN_CCCR, cccr | MCAN_INIT)
+    if not _mcan_wait(bus, MCAN_INIT, MCAN_INIT):
+        return
+    try:
+        bus.mcan_register_write(MCAN_CCCR, bus.mcan_register_read(MCAN_CCCR) | MCAN_INIT | MCAN_CCE)
+        tdcr = bus.mcan_register_read(MCAN_TDCR)
+        bus.mcan_register_write(MCAN_TDCR, (tdcr & ~0x7F00) | (offset << 8))
+    finally:
+        bus.mcan_register_write(MCAN_CCCR, bus.mcan_register_read(MCAN_CCCR) & ~(MCAN_INIT | MCAN_CCE))
+        _mcan_wait(bus, MCAN_INIT, 0)
+
+
+def usbtingo_error_text(bus):
+    """Last protocol errors of the USBtingo (arbitration and data phase) and error counters, or ''."""
+    try:
+        psr = bus.mcan_register_read(MCAN_PSR)
+        ecr = bus.mcan_register_read(MCAN_ECR)
+    except Exception:  # noqa: BLE001
+        return ''
+    parts = []
+    for shift, template in ((0, "Arbitrierung: %s"), (8, "Datenphase: %s")):
+        code = (psr >> shift) & 7
+        if code in MCAN_ERRORS:
+            parts.append(tr(template) % tr(MCAN_ERRORS[code]))
+    parts.append(tr("Fehlerzähler Senden %d, Empfangen %d") % (ecr & 0xFF, (ecr >> 8) & 0x7F))
+    if psr & 0x80:
+        parts.append(tr("Bus-Off"))
+    elif psr & 0x20:
+        parts.append(tr("Error-Passive"))
+    return ", ".join(parts)
+
+
 def open_bus(connection):
     """Open the selected interface with the settings used by both recording and connection tests."""
     connection = normalize_connection(connection)
@@ -303,7 +364,13 @@ def open_bus(connection):
     options["receive_own_messages"] = True
     if connection["interface"] == "usbtingo":
         _register_usbtingo()
-        return can.Bus(interface="usbtingo", channel=connection["serial"], **options)
+        bus = can.Bus(interface="usbtingo", channel=connection["serial"], **options)
+        if connection["fd"]:
+            try:
+                usbtingo_delay_compensation(bus)
+            except Exception:  # noqa: BLE001 - older drivers without register access: keep the device setting
+                pass
+        return bus
 
     if connection["fd"]:
         timing = connection["timing"]
@@ -459,6 +526,9 @@ class Recorder(object):
                 bus.send(message)
         except Exception as error:
             if isinstance(error, getattr(can, 'CanTimeoutError', ())):
+                details = usbtingo_error_text(bus)
+                if details:
+                    raise RuntimeError(tr("Senden nicht bestätigt (%s).") % details)
                 raise RuntimeError(tr("Senden nicht bestätigt: Kein anderer Teilnehmer quittiert die Nachricht "
                                       "(Verkabelung, Bitrate und Abschlusswiderstände prüfen)."))
             raise RuntimeError(tr("Senden fehlgeschlagen: %s") % error)
