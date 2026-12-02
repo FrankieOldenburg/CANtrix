@@ -30,6 +30,7 @@ except ImportError:  # pragma: no cover
 
 from CAN_Common import ask_save_path, C, Theme, apply_appearance, attach_dialog, draw_open_icon, draw_save_icon, icon_hue, \
     icon_line, initial_geometry, window_geometry
+from CAN_LogicExport import export as export_environment, is_valid_name, parse_start, start_text, variable_name
 from CAN_Language import language, set_text, tr
 from CAN_SigrokPico import ANALOG, DIGITAL, PicoRecording, analog_limit, list_ports, write_sigrok
 from CAN_Saleae import ANALOG as SALEAE_ANALOG, AUTO_RATE as SALEAE_AUTO_RATE, DIGITAL as SALEAE_DIGITAL, \
@@ -460,6 +461,18 @@ def draw_zoom_icon(plus):
     return draw
 
 
+def draw_export_icon(canvas, color):
+    """Square wave with an arrow into a table: channels to environment variables of the trace."""
+    green = icon_hue(2)
+    canvas.create_line(6, 20, 9, 20, 9, 12, 13, 12, 13, 20, 16, 20, **icon_line(green, 1.5))
+    blue = icon_hue(5)
+    canvas.create_rectangle(18, 8, 25, 23, outline=blue, width=1.5, tags=('icon',))
+    canvas.create_line(18, 13, 25, 13, **icon_line(blue))
+    canvas.create_line(18, 18, 25, 18, **icon_line(blue))
+    canvas.create_line(11, 7, 17, 7, **icon_line(blue, 1.5))
+    canvas.create_line(14, 4, 17, 7, 14, 10, **icon_line(blue, 1.5))
+
+
 def draw_cursor_icon(canvas, color):
     """Two marker lines with flags: cursors A and B."""
     for x, hue in ((11, C.DANGER), (19, C.WARNING)):
@@ -532,6 +545,9 @@ if tk is not None:
             self.show_cursors = bool(self.settings.get('cursors', False))
             self.cursor_drag = None  # index of the cursor being dragged
             self.cursor_info = tk.StringVar()
+            self.on_export = None  # (trace path, database path): set by the analyzer, adds both to the configuration
+            self.config_name = lambda: ''  # name of the configuration (for the generated database)
+            self.export_dialog = None
             self.status = tk.StringVar()
             self.theme = Theme(root)
             saved = lambda key, default: self.settings.get(key, default)
@@ -588,6 +604,8 @@ if tk is not None:
             buttons = (
                 ('open', draw_open_icon, self.open_file, tr('Aufzeichnung öffnen… (Sigrok-Datei .sr)')),
                 ('save', draw_save_icon, self.save_file, tr('Aufzeichnung speichern unter…')),
+                ('export', draw_export_icon, self.export_channels,
+                 tr('Kanäle als Umgebungsvariablen in den Trace exportieren…')),
                 ('record', draw_record_icon, self.start_recording, tr('Aufzeichnung starten')),
                 ('stop', draw_stop_square_icon, self.stop_recording, tr('Aufzeichnung beenden')),
                 ('zoom_in', draw_zoom_icon(True), lambda: self.zoom(0.5), tr('Hineinzoomen')),
@@ -866,6 +884,7 @@ if tk is not None:
             recording = self.recording is not None
             idle = not recording and not self.busy
             for key, enabled in (('open', idle), ('save', idle and self.capture is not None),
+                                 ('export', idle and self.capture is not None),
                                  ('record', idle), ('stop', recording and not self.busy),
                                  ('zoom_in', self.capture is not None), ('zoom_out', self.capture is not None),
                                  ('fit', self.capture is not None), ('cursor', self.capture is not None)):
@@ -934,8 +953,9 @@ if tk is not None:
                 return
             set_text(self.status, 'Gespeichert: %s', path)
 
-        def load(self, path):
-            """Read a Sigrok file and decode it (in the background)."""
+        def load(self, path, start=None):
+            """Read a Sigrok file and decode it (in the background). start: Unix time of the first sample, if
+            known (recordings); otherwise it is estimated from the file time."""
             self.job += 1
             job = self.job
             self.busy = True
@@ -965,6 +985,9 @@ if tk is not None:
                                'name': os.path.basename(path),
                                'notes': [tr('Die Aufzeichnung wurde gekürzt (zu viele Daten).')]
                                if data.get('truncated') else []}
+                    capture['start_known'] = start is not None  # else: the file was written at the end
+                    capture['start'] = start if start is not None else \
+                        os.path.getmtime(path) - capture['samples'] / float(data['rate'])
                     self.queue.put(('capture', job, capture))
                 except Exception as error:
                     self.queue.put(('error', job, str(error)))
@@ -1025,6 +1048,11 @@ if tk is not None:
                     set_text(self.status, 'Aufzeichnung fehlgeschlagen: %s', payload)
                     messagebox.showerror('Logic Analyzer', payload, parent=self.root)
                     continue
+                if kind in ('exported', 'export_error'):
+                    self.busy = False
+                    self._update_buttons()
+                    self._exported(kind, payload)
+                    continue
                 if kind == 'record_stopped':
                     self.busy = False
                     self.recording = None
@@ -1036,7 +1064,7 @@ if tk is not None:
                     else:
                         self._forget_temp()
                         self.temp_folder = payload['folder']
-                        self.load(payload['path'])
+                        self.load(payload['path'], payload.get('started'))
                         if payload.get('notes'):
                             messagebox.showwarning('Logic Analyzer', '\n\n'.join(payload['notes']),
                                                    parent=self.root)
@@ -1243,7 +1271,7 @@ if tk is not None:
             self._poll()
 
         def _stop_work(self, info):
-            result = {'folder': info['folder'], 'path': info['path']}
+            result = {'folder': info['folder'], 'path': info['path'], 'started': info.get('started')}
             try:
                 if 'recorder' in info:
                     result['notes'] = info['notes'] + info['recorder'].stop(info['path'])
@@ -1338,6 +1366,62 @@ if tk is not None:
 
         def _on_release(self, event):
             self.drag = self.cursor_drag = None
+
+        # ------------------------------------------------------------ export to the trace
+
+        def _ranges(self):
+            """{key: (first sample, last sample)} of the ranges offered for the export."""
+            total = self._total()
+            span = self._plot_width() * self.spp
+            ranges = {'all': (0, total),
+                      'view': (int(max(0, self.view_start)), int(min(total, math.ceil(self.view_start + span))))}
+            if self.show_cursors and None not in self.cursors:
+                first, last = sorted(self.cursors)
+                if last - first >= 1:
+                    ranges['cursors'] = (int(first), int(math.ceil(last)))
+            return ranges
+
+        def export_channels(self):
+            if self.capture is None or self.busy or self.recording is not None:
+                return
+            if self.export_dialog is not None:
+                self.export_dialog.window.lift()
+                return
+            self.export_dialog = ExportDialog(self)
+
+        def _run_export(self, selection, key, min_change, start):
+            """Called by the dialog: export in the background."""
+            first, last = self._ranges()[key]
+            capture = self.capture
+            rate = float(capture['rate'])
+            labels = dict((name, self.label_of(name) or capture['labels'].get(name, ''))
+                          for name, _ in selection)
+            config = self.config_name()
+            self.busy = True
+            self._update_buttons()
+            set_text(self.status, 'Exportiere in den Trace …')
+
+            def work():
+                try:
+                    result = export_environment(capture, selection, first, last, start + first / rate, min_change,
+                                                config, labels)
+                    self.queue.put(('exported', 0, result))
+                except Exception as error:
+                    self.queue.put(('export_error', 0, str(error) or error.__class__.__name__))
+            threading.Thread(target=work, daemon=True).start()
+            self._poll()
+
+        def _exported(self, kind, payload):
+            if kind == 'export_error':
+                set_text(self.status, 'Export fehlgeschlagen: %s', payload)
+                messagebox.showerror('Logic Analyzer', payload, parent=self.root)
+                return
+            trace, database, count = payload
+            set_text(self.status, '%s Werte exportiert: %s', '{:,}'.format(count), os.path.basename(trace))
+            if self.on_export is not None:
+                self.on_export(trace, database)
+            else:
+                messagebox.showinfo('Logic Analyzer', tr('Exportiert:\n%s\n%s') % (trace, database), parent=self.root)
 
         # ------------------------------------------------------------ cursors
 
@@ -1779,7 +1863,8 @@ if tk is not None:
             settings = {'geometry': window_geometry(self.root), 'bitrate': self.bitrate.get(), 'fd': self.fd.get(),
                         'data_bitrate': self.data_bitrate.get(), 'sample_rate': self.sample_rate.get(),
                         'device': self.device.get(), 'port': self.port.get(), 'input': self.input.get(),
-                        'threshold': self.threshold.get(), 'cursors': self.show_cursors}
+                        'threshold': self.threshold.get(), 'cursors': self.show_cursors,
+                        'export_min_change': self.settings.get('export_min_change', '0.05')}
             for kind, (channel_key, label_key) in SETTING_KEYS.items():
                 analog, digital = CHANNEL_GROUPS[kind]
                 settings[channel_key] = [name for name in analog + digital if self.channel_sets[kind][name].get()]
@@ -1789,6 +1874,8 @@ if tk is not None:
 
         def close(self):
             self.job += 1  # stops a running decoder
+            if self.export_dialog is not None:
+                self.export_dialog.close()
             if self.recording is not None and not self.busy:
                 threading.Thread(target=self._stop_work, args=(self.recording,), daemon=True).start()
             for job in (self.poll_job, self.decode_job, self.timer_job, self.label_job):
@@ -1800,3 +1887,118 @@ if tk is not None:
             if self.recording is None:
                 self._forget_temp()
             self.root.destroy()
+
+
+if tk is not None:
+
+    class ExportDialog(object):
+        """Choice of channels, variable names, range, analog resolution and start of the measurement."""
+
+        def __init__(self, app):
+            self.app = app
+            capture = app.capture
+            window = self.window = tk.Toplevel(app.root)
+            apply_appearance(window)
+            window.title(tr('In den Trace exportieren'))
+            window.resizable(False, False)
+            attach_dialog(window, app.root)
+            theme = Theme(window)
+            body = tk.Frame(window, background=C.APP_BG)
+            body.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+            card, bar = theme.pane(body, tr('Kanäle → Umgebungsvariablen'))
+            card.pack(fill=tk.X, pady=(0, 10))
+            grid = ttk.Frame(card, padding=(12, 8))
+            grid.pack(fill=tk.X)
+            ttk.Label(grid, text=tr('Kanal')).grid(row=0, column=0, sticky=tk.W)
+            ttk.Label(grid, text=tr('Umgebungsvariable')).grid(row=0, column=1, sticky=tk.W, padx=(12, 0))
+            self.rows = []
+            taken = set()
+            channels = [name for name, _ in capture['analog']] + [entry[0] for entry in capture['digital']]
+            for index, name in enumerate(channels, 1):
+                label = app.label_of(name) or capture['labels'].get(name, '')
+                chosen = tk.BooleanVar(value=True)
+                default = variable_name('LA_' + (label or name), taken)
+                taken.add(default)
+                variable = tk.StringVar(value=default)
+                text = ('%s  %s' % (name, label)).strip()
+                ttk.Checkbutton(grid, text=text, variable=chosen).grid(row=index, column=0, sticky=tk.W, pady=2)
+                ttk.Entry(grid, textvariable=variable, width=26).grid(row=index, column=1, padx=(12, 0), pady=2)
+                self.rows.append((name, chosen, variable))
+            options = ttk.Frame(body)
+            options.pack(fill=tk.X)
+            ranges = app._ranges()
+            self.range = tk.StringVar(value='cursors' if 'cursors' in ranges else 'all')
+            ttk.Label(options, text=tr('Bereich:')).grid(row=0, column=0, sticky=tk.NW, pady=2)
+            for row, (key, text) in enumerate((('all', tr('Ganze Aufzeichnung')), ('view', tr('Sichtbarer Bereich')),
+                                               ('cursors', tr('Zwischen Cursor A und B')))):
+                button = ttk.Radiobutton(options, text=text, value=key, variable=self.range)
+                button.grid(row=row, column=1, sticky=tk.W, padx=(8, 0), pady=1)
+                if key not in ranges:
+                    button.state(['disabled'])
+            self.min_change = tk.StringVar(value=str(app.settings.get('export_min_change', '0.05')))
+            row = 3
+            if capture['analog']:
+                ttk.Label(options, text=tr('Analog: Mindeständerung (V):')).grid(row=row, column=0, sticky=tk.W,
+                                                                                 pady=(8, 2))
+                ttk.Entry(options, textvariable=self.min_change, width=10).grid(row=row, column=1, sticky=tk.W,
+                                                                               padx=(8, 0), pady=(8, 2))
+                row += 1
+            self.start = tk.StringVar(value=start_text(capture['start']))
+            ttk.Label(options, text=tr('Messbeginn:')).grid(row=row, column=0, sticky=tk.W, pady=(8, 2))
+            ttk.Entry(options, textvariable=self.start, width=26).grid(row=row, column=1, sticky=tk.W, padx=(8, 0),
+                                                                      pady=(8, 2))
+            hint = tr('aus der Aufzeichnung') if capture.get('start_known') else tr('geschätzt aus der Dateizeit')
+            ttk.Label(options, text=hint, foreground=C.MUTED).grid(row=row + 1, column=1, sticky=tk.W, padx=(8, 0))
+            ttk.Label(body, text=tr('Der Trace wird mit den CAN-Traces über den Messbeginn zusammengeführt.'),
+                      foreground=C.MUTED).pack(anchor=tk.W, pady=(10, 0))
+            buttons = ttk.Frame(body)
+            buttons.pack(fill=tk.X, pady=(10, 0))
+            ttk.Button(buttons, text=tr('Exportieren'), style='Accent.TButton', command=self.apply).pack(
+                side=tk.RIGHT)
+            ttk.Button(buttons, text=tr('Abbrechen'), command=self.close).pack(side=tk.RIGHT, padx=(0, 6))
+            window.protocol('WM_DELETE_WINDOW', self.close)
+            window.bind('<Escape>', lambda event: self.close())
+            window.bind('<Return>', lambda event: self.apply())
+
+        def apply(self):
+            selection, names = [], set()
+            for channel, chosen, variable in self.rows:
+                if not chosen.get():
+                    continue
+                name = variable.get().strip()
+                if not is_valid_name(name):
+                    messagebox.showerror(tr('Eingabefehler'), tr('Ungültiger Name der Umgebungsvariable: "%s" (Buchstaben, '
+                                         'Ziffern und _, höchstens 32 Zeichen, nicht mit einer Ziffer beginnen).') % name,
+                                         parent=self.window)
+                    return
+                if name in names:
+                    messagebox.showerror(tr('Eingabefehler'), tr('Der Name "%s" ist doppelt.') % name,
+                                         parent=self.window)
+                    return
+                names.add(name)
+                selection.append((channel, name))
+            if not selection:
+                messagebox.showerror(tr('Eingabefehler'), tr('Es ist kein Kanal gewählt.'), parent=self.window)
+                return
+            try:
+                min_change = float(self.min_change.get().replace(',', '.'))
+                if min_change < 0:
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror(tr('Eingabefehler'), tr('Die Mindeständerung muss eine Zahl ab 0 sein.'),
+                                     parent=self.window)
+                return
+            try:
+                start = parse_start(self.start.get())
+            except ValueError as error:
+                messagebox.showerror(tr('Eingabefehler'), str(error), parent=self.window)
+                return
+            self.app.settings['export_min_change'] = self.min_change.get()
+            key = self.range.get()
+            self.close()
+            self.app._run_export(selection, key, min_change, start)
+
+        def close(self):
+            if self.app.export_dialog is self:
+                self.app.export_dialog = None
+            self.window.destroy()

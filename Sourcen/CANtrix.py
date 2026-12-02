@@ -1332,6 +1332,8 @@ if tk is not None:
                     from CAN_LogicAnalyzer import LogicApp
                     app = LogicApp(window, settings=settings, connection=self.recorder_connection())
                     app.get_bus = self._usbtingo_bus
+                    app.on_export = self._logic_exported
+                    app.config_name = lambda: config_name(self.config_path)
                 elif key == 'ble':
                     from CAN_BLEMonitor import BLEMonitorApp
                     app = BLEMonitorApp(window, settings=settings)
@@ -1918,6 +1920,21 @@ if tk is not None:
             names = set(entry['name'] for entry in variables)
             self.ble_values = dict((name, text) for name, text in self.ble_values.items() if name in names)
             self._generated_database_changed(old_path, path)
+
+        def _logic_exported(self, trace, database):
+            """Logic Analyzer: channels exported as environment variables. The database of the variables and the
+            trace join the configuration; the trace is combined with the other traces by its start time."""
+            old = next((entry['path'] for entry in self.database_entries
+                        if generated_category(entry['path']) == 'LogicAnalyzer'), None)
+            self._generated_database_changed(old, database)
+            if not any(os.path.normcase(entry['path']) == os.path.normcase(trace) for entry in self.trace_entries):
+                self.set_traces([dict(entry) for entry in self.trace_entries] + [{'path': trace}])
+            else:
+                self.set_traces([dict(entry) for entry in self.trace_entries])  # read the new contents
+            viewer = self._viewer()
+            if viewer is not None and not viewer.show_environment.get():
+                viewer.show_environment.set(True)  # the exported values are environment variables
+                viewer.on_row_kinds()
 
         def _ble_scan_started(self):
             """BLE Monitor: a scan starts. The data source goes to Live (online), so its values are shown."""

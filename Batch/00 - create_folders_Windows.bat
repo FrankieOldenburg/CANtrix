@@ -10,10 +10,12 @@ call :create "Database\Demo"
 call :create "Database\TRACE32"
 call :create "Database\VectorIO"
 call :create "Database\BLE"
+call :create "Database\LogicAnalyzer"
 call :create "Nodes\Demo"
 call :create "Panel\Demo"
 call :create "Plugins"
 call :create "Traces\Demo"
+call :create "Traces\LogicAnalyzer"
 
 echo.
 if defined FAILED goto :error

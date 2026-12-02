@@ -10,10 +10,12 @@ for folder in \
     "Database/TRACE32" \
     "Database/VectorIO" \
     "Database/BLE" \
+    "Database/LogicAnalyzer" \
     "Nodes/Demo" \
     "Panel/Demo" \
     "Plugins" \
-    "Traces/Demo"; do
+    "Traces/Demo" \
+    "Traces/LogicAnalyzer"; do
     if [ -d "$folder" ]; then
         echo "vorhanden: $folder"
     elif mkdir -p "$folder"; then
