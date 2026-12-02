@@ -5,7 +5,7 @@ Der CANtrix ist ein Werkzeug zum Analysieren von CAN- und CAN-FD-Botschaften. Er
 - **Database Editor:** zeigt CAN-Datenbasen (DBC, ARXML, HTML-Message-Catalogue) mit Nachrichten, Signalen, Bitlayout und Busstruktur.
 - **Trace Viewer:** öffnet CAN-Traces (ASC, BLF, MF4, TRC, candump, BUSMASTER, SLCAN, CSV, PCAP; siehe „Unterstützte Trace-Formate“), dekodiert die Signale mit der Datenbasis und zeigt ihren Verlauf als Grafik mit Zoom und Cursor.
 - **Panel Viewer:** zeigt Vector-Panels (`.xvp` aus dem CANalyzer/CANoe Panel Designer) mit Werten aus dem Trace: Zeigerinstrument, Zahlenfelder, Auswahlfelder, LEDs und Balken, verknüpft mit Signalen oder Umgebungsvariablen.
-- **Logic Analyzer:** zeichnet digitale und analoge Signale mit einem sigrok-pico auf oder die CAN-RX-Leitung mit einem USBtingo (mit CAN-Dekodierung) und öffnet Sigrok-Dateien (`.sr`).
+- **Logic Analyzer:** zeichnet digitale und analoge Signale mit einem sigrok-pico oder einem Saleae Logic (über Logic 2) auf oder die CAN-RX-Leitung mit einem USBtingo (mit CAN-Dekodierung) und öffnet Sigrok-Dateien (`.sr`) sowie Exporte von Saleae Logic 2.
 - **Plugins:** startet eigene Python-Skripte, auf Wunsch mit dem geladenen Trace.
 - **Konfigurationen:** Datenbasis, Trace, Panel, Fensteranordnung und Plugins lassen sich als `.canconfig` speichern und wieder laden.
 
@@ -27,6 +27,7 @@ Je nach CAN-Gerät (Auswahl unter "Einstellungen > CAN Trace Recorder > Schnitts
 - **USBtingo:** das Plugin `python-can-usbtingo` und unter macOS die Bibliothek libusb (Windows bringt sie mit); ein eigener Treiber ist nicht nötig.
 - **OBDLink MX+ / ELM327:** `pyserial` und ein serieller Port des Adapters.
 - **sigrok-pico (Logic Analyzer):** `pyserial` und ein Raspberry Pi Pico mit der Firmware sigrok-pico, siehe Kapitel „Logic Analyzer“.
+- **Saleae Logic (Logic Analyzer):** das Paket `logic2-automation` (`pip3 install --user logic2-automation`, braucht Python 3.7 oder neuer) und die Software Logic 2 von Saleae mit eingeschalteter Automation, siehe Kapitel „Logic Analyzer“. Zum Öffnen von Logic-2-Exporten ist nichts nötig.
 - **TRACE32 (Variablen im Trace Viewer):** das Paket `lauterbach-trace32-rcl` (`pip3 install --user lauterbach-trace32-rcl`), siehe Kapitel „TRACE32-Variablen“.
 - **Oszilloskop:** die Pakete `pyvisa` und `pyvisa-py` (`pip3 install --user pyvisa pyvisa-py`), für USB zusätzlich eine VISA-Installation (z. B. Keysight IO Libraries oder NI-VISA); `Pillow` skaliert das Gerätebild stufenlos (optional). Siehe Kapitel „Oszilloskop“.
 
@@ -37,7 +38,7 @@ brew install libusb   # nur macOS
 
 Ist `brew` nicht im PATH (Apple Silicon), funktioniert `/opt/homebrew/bin/brew install libusb`. Ohne libusb meldet "Verbindung testen" "cannot find a suitable libusb-1.0".
 
-Die Installationsskripte installieren `python-can` sowie die optionalen Pakete `python-can-usbtingo`, `pyserial`, `lauterbach-trace32-rcl`, `bleak` (BLE Monitor) sowie `pyvisa`, `pyvisa-py` und `Pillow` (Oszilloskop).
+Die Installationsskripte installieren `python-can` sowie die optionalen Pakete `python-can-usbtingo`, `pyserial`, `lauterbach-trace32-rcl`, `bleak` (BLE Monitor), `pyvisa`, `pyvisa-py` und `Pillow` (Oszilloskop) sowie `logic2-automation` (Saleae Logic).
 
 Alternativ per Doppelklick:
 
@@ -261,12 +262,13 @@ Gesendet wird über die Verbindung der Aufzeichnung: Datenquelle "Live" wählen 
 
 "Ansicht > Logic Analyzer" öffnet ein Fenster, das wie PulseView aufgebaut ist: oben die Zeitachse, darunter je Kanal eine Zeile.
 
-Aufgezeichnet wird wahlweise mit einem USBtingo oder einem sigrok-pico (Auswahlfeld "Gerät"). Die Aufzeichnung wird als Sigrok-Datei (`.sr`) abgelegt.
+Aufgezeichnet wird wahlweise mit einem USBtingo, einem sigrok-pico oder einem Saleae Logic (Auswahlfeld "Gerät"). Die Aufzeichnung wird als Sigrok-Datei (`.sr`) abgelegt.
 
 | Gerät | Kanäle | Benötigt |
 |---|---|---|
 | USBtingo | die CAN-RX-Leitung, mit CAN-Dekodierung | `python-can`, `python-can-usbtingo`, unter macOS libusb |
 | sigrok-pico | bis 21 digitale und 3 analoge, beliebige Signale | `pyserial` (kein sigrok-cli) |
+| Saleae Logic (Logic 8, Logic Pro 8, Logic Pro 16) | bis 16 Eingänge, je digital und analog, beliebige Signale | `logic2-automation` und die laufende Software Logic 2 |
 
 - **Aufzeichnen:** roter Punkt startet, rotes Quadrat beendet die Aufzeichnung; danach wird sie angezeigt.
 - **USBtingo:** tastet den Pegel der CAN-RX-Leitung ab (wie "USBtingoGUI > Logic"). Läuft schon eine Live-Aufzeichnung mit dem USBtingo, wird deren Verbindung mitbenutzt, sonst öffnet das Fenster den USBtingo selbst.
@@ -290,13 +292,26 @@ Ein Raspberry Pi Pico mit der Firmware sigrok-pico (github.com/pico-coder/sigrok
 - **Überlauf:** Der Pico sendet die Daten schon während der Aufzeichnung über USB. Sind es zu viele (hohe Abtastrate, viele wechselnde Kanäle, häufige Pegelwechsel), bricht er ab; die Aufzeichnung bis dahin wird mit einem Hinweis angezeigt. Am wenigsten Daten fallen mit D2 bis D5 ohne analoge Kanäle an.
 - **Länge:** Sehr lange Aufzeichnungen werden gekürzt (bei 21 Kanälen nach etwa 24 Millionen Abtastwerten). Beim Beenden kann der letzte Sekundenbruchteil fehlen.
 
+**Saleae Logic**
+
+Ein Logic 8, Logic Pro 8 oder Logic Pro 16 von Saleae. CANtrix spricht das Gerät nicht direkt an, sondern steuert die Software Logic 2 von Saleae über deren Automation-Schnittstelle. Wie beim sigrok-pico ist das Fenster damit ein allgemeiner Logic Analyzer; eine Aufzeichnung lässt sich trotzdem als CAN dekodieren (siehe "Dateien").
+
+- **Vorbereitung:** Logic 2 installieren und starten, unter "Preferences" die Automation einschalten (Port 10430) und `logic2-automation` installieren. Logic 2 muss während der Aufzeichnung laufen, auf demselben Rechner.
+- **Kanäle…:** D0 bis D15 (digital) und A0 bis A15 (analog). Jeder Eingang lässt sich gleichzeitig digital und analog aufzeichnen (Logic 8 und Logic Pro 8: Kanäle 0 bis 7). Bezeichnungen wie beim sigrok-pico.
+- **Schwelle (V):** Schaltschwelle der digitalen Eingänge (1,2, 1,8 oder 3,3 V; nur Logic Pro 8 und Logic Pro 16). "Auto" lässt sie unverändert.
+- **Abtastrate:** gilt für die digitalen Kanäle; "Auto" = 50 MHz. Logic 2 nimmt nur die Raten an, die es für die gewählten Kanäle anbietet; sonst nimmt CANtrix die nächstniedrigere und meldet das. Die analogen Kanäle bekommen die höchste Rate, die Logic 2 annimmt.
+- **Ablauf:** Start beginnt in Logic 2 eine Aufzeichnung ohne Zeitbegrenzung, Stop beendet sie; danach exportiert Logic 2 die Rohdaten und CANtrix zeigt sie an. Ist kein Gerät angeschlossen, nimmt CANtrix die Simulation von Logic 2 (mit Hinweis), damit sich der Ablauf ohne Hardware ausprobieren lässt.
+- **Länge:** Sehr lange Aufzeichnungen werden gekürzt (höchstens 200 Millionen Abtastwerte je Kanal, insgesamt etwa 500 MB). Für CAN reicht eine Abtastrate von etwa dem Zehnfachen der Bitrate.
+- Nur gegen eine nachgebildete Automation-Schnittstelle geprüft, nicht mit Logic 2 und einem echten Gerät.
+
 **Bedienung und Dateien**
 
-- **Abtastrate:** gilt für die nächste Aufzeichnung. "Auto" wählt beim USBtingo etwa das Zehnfache der Bitrate bzw. Datenrate, beim sigrok-pico 5 MHz (mit analogen Kanälen die höchste mögliche Rate).
+- **Abtastrate:** gilt für die nächste Aufzeichnung. "Auto" wählt beim USBtingo etwa das Zehnfache der Bitrate bzw. Datenrate, beim sigrok-pico 5 MHz (mit analogen Kanälen die höchste mögliche Rate), beim Saleae Logic 50 MHz.
 - **Zoomen und Verschieben:** Mausrad zoomt, Ziehen verschiebt (auch Umschalt+Mausrad und die Bildlaufleiste), Doppelklick auf ein Bit oder Feld zoomt darauf. "Alles anzeigen" zeigt die ganze Aufzeichnung.
 - **Viele Kanäle:** senkrecht rollen mit der rechten Bildlaufleiste oder dem Mausrad über den Kanalnamen.
 - **Werte ablesen:** Fährt man mit der Maus über ein Bit, ein Feld oder einen analogen Kanal, stehen Bedeutung bzw. Spannung und Zeit in der Statusleiste.
-- **Dateien:** Das Öffnen-Symbol lädt eine Sigrok-Datei (`.sr`, auch mit mehreren digitalen und analogen Kanälen). Dekodiert wird nur bei gewähltem Gerät USBtingo; hat die Datei mehrere digitale Kanäle, bestimmt "CAN-Kanal" den dekodierten. Enthält die Datei Kanalbezeichnungen, werden sie übernommen. Das Speichern-Symbol speichert die Aufzeichnung an einen frei gewählten Ort, beim sigrok-pico mit den aktuellen Bezeichnungen.
+- **Dateien:** Das Öffnen-Symbol lädt eine Sigrok-Datei (`.sr`, auch mit mehreren digitalen und analogen Kanälen) oder einen Export von Saleae Logic 2 ("Export Raw Data"): als Binärdateien eine der Dateien `digital_N.bin`/`analog_N.bin` wählen (alle Dateien des Ordners werden gelesen), als CSV `digital.csv` oder `analog.csv` (die andere wird mitgelesen, falls sie im selben Ordner liegt). Dekodiert wird nur bei gewähltem Gerät USBtingo; hat die Datei mehrere digitale Kanäle, bestimmt "CAN-Kanal" den dekodierten. Enthält die Datei Kanalbezeichnungen, werden sie übernommen. Das Speichern-Symbol speichert die Aufzeichnung an einen frei gewählten Ort als Sigrok-Datei, beim sigrok-pico und Saleae Logic mit den aktuellen Bezeichnungen.
+- **Logic-2-Exporte:** Digitale Kanäle stehen dort als Flankenzeiten, analoge mit eigener Abtastrate. CANtrix legt alle Kanäle auf eine gemeinsame Abtastrate: bei Binärdateien der Version 1 die aufgezeichnete Rate, sonst ein Raster, auf dem alle Flanken genau liegen (mindestens 10 MHz, damit sich CAN dekodieren lässt); analoge Werte gelten bis zum nächsten Wert. Gelesen werden die Binärformate Version 0 und 1.
 
 ### BLE Monitor
 

@@ -29,8 +29,8 @@ if python3 -c "import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)";
     USER_FLAG=""
 fi
 
-echo "PyInstaller, TRACE32-RCL, pyserial, bleak, pyvisa und Pillow werden installiert bzw. aktualisiert ..."
-if ! python3 -m pip install $USER_FLAG --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow; then
+echo "PyInstaller, TRACE32-RCL, pyserial, bleak, pyvisa, Pillow und logic2-automation werden installiert bzw. aktualisiert ..."
+if ! python3 -m pip install $USER_FLAG --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow logic2-automation; then
     echo
     echo "Die Installation der Build-Abhängigkeiten ist fehlgeschlagen."
     pause_and_exit 1
@@ -57,6 +57,12 @@ if python3 -c "import pyvisa, pyvisa_py" >/dev/null 2>&1; then
     EXTRA+=(--collect-all pyvisa --collect-all pyvisa_py)
 else
     echo "pyvisa ist nicht installiert: Das Oszilloskop funktioniert in der App nur im Demo-Modus."
+fi
+# logic2-automation (Saleae Logic im Logic Analyzer) ebenfalls nur, wenn es installiert ist.
+if python3 -c "import saleae.automation" >/dev/null 2>&1; then
+    EXTRA+=(--collect-all saleae --collect-all grpc)
+else
+    echo "logic2-automation ist nicht installiert: Aufzeichnen mit Saleae Logic geht in der App nicht."
 fi
 echo
 

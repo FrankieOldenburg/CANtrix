@@ -11,6 +11,7 @@
 #   bleak                   Bluetooth Low Energy library (BLE Monitor)
 #   pyvisa, pyvisa-py       VISA access to oscilloscopes over LAN/USB (Oszilloskop window)
 #   Pillow                  smooth scaling of the oscilloscope screen image (optional)
+#   logic2-automation       remote control of Saleae Logic 2 (Logic Analyzer, device "Saleae Logic")
 # Installed with Homebrew:
 #   libusb                  USB access library needed by the USBtingo
 # Only python-can is required; without one of the others only its function is missing.
@@ -73,6 +74,13 @@ echo
 echo "Installing pyvisa, pyvisa-py and Pillow (Oszilloskop) ..."
 if ! python3 -m pip install --user --upgrade pyvisa pyvisa-py Pillow; then
     echo "Note: pyvisa could not be installed. Only needed for the Oszilloskop window (the demo mode works without)."
+fi
+echo
+
+# logic2-automation: recording with a Saleae Logic through the Logic 2 software (Logic Analyzer).
+echo "Installing logic2-automation (Saleae Logic) ..."
+if ! python3 -m pip install --user --upgrade logic2-automation; then
+    echo "Note: logic2-automation could not be installed. Only needed for recording with a Saleae Logic."
 fi
 echo
 

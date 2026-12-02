@@ -10,6 +10,7 @@ rem   pyserial                serial port access: sigrok-pico (Logic Analyzer), 
 rem   bleak                   Bluetooth Low Energy library (BLE Monitor)
 rem   pyvisa, pyvisa-py       VISA access to oscilloscopes over LAN/USB (Oszilloskop window)
 rem   Pillow                  smooth scaling of the oscilloscope screen image (optional)
+rem   logic2-automation       remote control of Saleae Logic 2 (Logic Analyzer, device "Saleae Logic")
 rem Only python-can is required; without one of the other packages only its function is missing.
 
 setlocal
@@ -83,6 +84,14 @@ echo Installing pyvisa, pyvisa-py and Pillow ^(Oszilloskop^) ...
 %PYTHON% -m pip install --user --upgrade pyvisa pyvisa-py Pillow
 if errorlevel 1 (
     echo Note: pyvisa could not be installed. Only needed for the Oszilloskop window.
+)
+echo.
+
+rem logic2-automation: recording with a Saleae Logic through the Logic 2 software (Logic Analyzer).
+echo Installing logic2-automation ^(Saleae Logic^) ...
+%PYTHON% -m pip install --user --upgrade logic2-automation
+if errorlevel 1 (
+    echo Note: logic2-automation could not be installed. Only needed for recording with a Saleae Logic.
 )
 echo.
 

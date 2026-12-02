@@ -1,7 +1,8 @@
-"""Logic Analyzer: digitale und analoge Signale aufzeichnen und anzeigen (sigrok-pico oder USBtingo).
+"""Logic Analyzer: digitale und analoge Signale aufzeichnen und anzeigen (sigrok-pico, Saleae Logic oder USBtingo).
 
 Das Fenster zeigt wie PulseView je Kanal eine Zeile. Mit dem sigrok-pico (`CAN_SigrokPico.py`, bis zu 21 digitale und
-3 analoge Kanäle) ist es ein allgemeiner Logic Analyzer ohne CAN-Bezug. Beim USBtingo, der die CAN-RX-Leitung
+3 analoge Kanäle) oder einem Saleae Logic über Logic 2 (`CAN_Saleae.py`, 16 Kanäle, je digital und analog) ist es ein
+allgemeiner Logic Analyzer ohne CAN-Bezug; Exporte von Logic 2 (Binär, CSV) lassen sich öffnen. Beim USBtingo, der die CAN-RX-Leitung
 aufzeichnet (`recording_start`/`recording_stop` des python-can-Plugins `python-can-usbtingo`), wird der Pegel als CAN
 dekodiert: darunter die einzelnen Bits (Stuff-Bits blau) und die CAN-Felder (ID, Steuerbits, Datenbytes, CRC, EOF …).
 Aufzeichnungen sind Sigrok-Dateien (`.sr`). Lesen und Dekodieren brauchen nur die Standardbibliothek (Python 3.6).
@@ -31,6 +32,8 @@ from CAN_Common import ask_save_path, C, Theme, apply_appearance, attach_dialog,
     icon_line, initial_geometry, window_geometry
 from CAN_Language import language, set_text, tr
 from CAN_SigrokPico import ANALOG, DIGITAL, PicoRecording, analog_limit, list_ports, write_sigrok
+from CAN_Saleae import ANALOG as SALEAE_ANALOG, AUTO_RATE as SALEAE_AUTO_RATE, DIGITAL as SALEAE_DIGITAL, \
+    DIGITAL_RATES as SALEAE_RATES, THRESHOLDS, SaleaeRecording, is_export, read_export
 
 BITRATES = [10000, 20000, 50000, 100000, 125000, 250000, 500000, 800000, 1000000]
 DATA_BITRATES = [1000000, 2000000, 4000000, 5000000, 8000000]
@@ -39,7 +42,10 @@ PICO_RATES = [10000, 50000, 100000, 160000, 240000, 400000, 500000] + SAMPLE_RAT
 SAMPLE_POINT = 0.75
 DLC_LENGTHS = (0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64)
 MIN_SAMPLES_PER_BIT = 4
-DEVICES = ('USBtingo', 'sigrok-pico')  # recording hardware
+DEVICES = ('USBtingo', 'sigrok-pico', 'Saleae Logic')  # recording hardware
+GENERAL = ('sigrok-pico', 'Saleae Logic')  # general logic analyzers: channel selection and labels, no CAN decoding
+CHANNEL_GROUPS = {'sigrok-pico': (ANALOG, DIGITAL), 'Saleae Logic': (SALEAE_ANALOG, SALEAE_DIGITAL)}
+SETTING_KEYS = {'sigrok-pico': ('channels', 'labels'), 'Saleae Logic': ('saleae_channels', 'saleae_labels')}
 PICO_AUTO_RATE = 5000000  # "Auto" of the sigrok-pico without analog channels
 
 _CWD_LOCK = threading.Lock()
@@ -92,7 +98,7 @@ def read_sigrok(path):
 
 def split_name(name):
     """A channel name written with a label ('D2 SCL') gives ('D2', 'SCL'), any other name (name, '')."""
-    match = re.match(r'^(D\d+|A\d) +(\S.*)$', name)
+    match = re.match(r'^(D\d+|A\d+) +(\S.*)$', name)
     return (match.group(1), match.group(2)) if match else (name, '')
 
 
@@ -509,24 +515,32 @@ if tk is not None:
             device = saved('device', DEVICES[0])
             self.device = tk.StringVar(value=device if device in DEVICES else DEVICES[0])
             self.port = tk.StringVar(value=str(saved('port', 'Auto')))
-            channels = saved('channels', [saved('input', DIGITAL[0])])
-            if not isinstance(channels, list):
-                channels = []
-            self.channels = dict((name, tk.BooleanVar(value=name in channels)) for name in ANALOG + DIGITAL)
-            if not self.selected_channels():
-                self.channels[DIGITAL[0]].set(True)
+            # channel selection and labels per general device (sigrok-pico, Saleae Logic)
+            self.channel_sets, self.label_sets = {}, {}
+            for kind, (analog, digital) in CHANNEL_GROUPS.items():
+                channel_key, label_key = SETTING_KEYS[kind]
+                channels = saved(channel_key, [saved('input', digital[0])] if kind == 'sigrok-pico' else [digital[0]])
+                channels = channels if isinstance(channels, list) else []
+                chosen = dict((name, tk.BooleanVar(value=name in channels)) for name in analog + digital)
+                if not any(variable.get() for variable in chosen.values()):
+                    chosen[digital[0]].set(True)
+                labels = saved(label_key, {})
+                labels = labels if isinstance(labels, dict) else {}
+                self.channel_sets[kind] = chosen
+                self.label_sets[kind] = dict((name, tk.StringVar(value=str(labels.get(name, ''))))
+                                             for name in analog + digital)
             self.input = tk.StringVar(value=str(saved('input', DIGITAL[0])))  # channel decoded as CAN
-            labels = saved('labels', {})
-            labels = labels if isinstance(labels, dict) else {}
-            self.labels = dict((name, tk.StringVar(value=str(labels.get(name, '')))) for name in ANALOG + DIGITAL)
+            threshold = str(saved('threshold', THRESHOLDS[0]))
+            self.threshold = tk.StringVar(value=threshold if threshold in THRESHOLDS else THRESHOLDS[0])
             self.label_width = LABEL_WIDTH
             self.label_job = None
             self.channel_text = tk.StringVar()
             self.channel_window = None
             self.top = 0  # vertical scroll position (pixels)
             self._build_layout()
-            for variable in self.labels.values():
-                variable.trace_add('write', self._label_changed)
+            for labels in self.label_sets.values():
+                for variable in labels.values():
+                    variable.trace_add('write', self._label_changed)
             root.title('Logic Analyzer')
             root.minsize(760, 340)
             root.geometry(initial_geometry(root, self.settings, '1100x430'))
@@ -564,11 +578,17 @@ if tk is not None:
                                            width=12)
             self.device_box.pack(side=tk.LEFT, padx=(4, 12))
             self.device_box.bind('<<ComboboxSelected>>', lambda event: self._device_changed())
-            self.pico_row = ttk.Frame(source)  # only for the sigrok-pico
-            ttk.Label(self.pico_row, text=tr('Anschluss:')).pack(side=tk.LEFT)
-            self.port_box = ttk.Combobox(self.pico_row, textvariable=self.port, width=24,
+            self.pico_row = ttk.Frame(source)  # only for the general devices (sigrok-pico, Saleae Logic)
+            self.port_row = ttk.Frame(self.pico_row)  # only for the sigrok-pico
+            ttk.Label(self.port_row, text=tr('Anschluss:')).pack(side=tk.LEFT)
+            self.port_box = ttk.Combobox(self.port_row, textvariable=self.port, width=24,
                                          postcommand=self._update_ports)
             self.port_box.pack(side=tk.LEFT, padx=(4, 12))
+            self.threshold_row = ttk.Frame(self.pico_row)  # only for the Saleae Logic
+            ttk.Label(self.threshold_row, text=tr('Schwelle (V):')).pack(side=tk.LEFT)
+            self.threshold_box = ttk.Combobox(self.threshold_row, textvariable=self.threshold, values=THRESHOLDS,
+                                              state='readonly', width=5)
+            self.threshold_box.pack(side=tk.LEFT, padx=(4, 12))
             self.channel_button = ttk.Button(self.pico_row, text=tr('Kanäle…'), command=self.choose_channels)
             self.channel_button.pack(side=tk.LEFT)
             ttk.Label(self.pico_row, textvariable=self.channel_text).pack(side=tk.LEFT, padx=(6, 12))
@@ -621,22 +641,42 @@ if tk is not None:
             canvas.bind('<Leave>', lambda event: self._show_hover(None))
 
         def _update_device(self):
-            pico = self.device.get() == 'sigrok-pico'
-            if pico:
+            device = self.device.get()
+            self._close_channels()  # it shows the channels of one device
+            if device in GENERAL:
                 self.pico_row.pack(side=tk.LEFT, after=self.device_box)
-            else:
-                self.pico_row.pack_forget()
-                self._close_channels()
-            if pico:
                 self.can_row.pack_forget()
             else:
+                self.pico_row.pack_forget()
                 self.can_row.pack(side=tk.LEFT, padx=(0, 8), before=self.rate_label)
-            self.rate_box.configure(values=['Auto'] + (PICO_RATES if pico else SAMPLE_RATES))
+            for row, shown in ((self.port_row, device == 'sigrok-pico'), (self.threshold_row, device == 'Saleae Logic')):
+                if shown:
+                    row.pack(side=tk.LEFT, before=self.channel_button)
+                else:
+                    row.pack_forget()
+            rates = {'sigrok-pico': PICO_RATES, 'Saleae Logic': sorted(SALEAE_RATES)}.get(device, SAMPLE_RATES)
+            self.rate_box.configure(values=['Auto'] + rates)
             self._update_channels()
 
         def decoding(self):
-            """CAN is decoded only for the USBtingo; the sigrok-pico is a general logic analyzer."""
-            return self.device.get() != 'sigrok-pico'
+            """CAN is decoded only for the USBtingo; sigrok-pico and Saleae Logic are general logic analyzers."""
+            return self.device.get() not in GENERAL
+
+        def _general(self):
+            """The general device whose channels and labels are used (the sigrok-pico for the USBtingo)."""
+            return self.device.get() if self.device.get() in GENERAL else 'sigrok-pico'
+
+        @property
+        def channels(self):
+            return self.channel_sets[self._general()]
+
+        @property
+        def labels(self):
+            return self.label_sets[self._general()]
+
+        def groups(self):
+            """(analog, digital) channel names of the device."""
+            return CHANNEL_GROUPS[self._general()]
 
         def _device_changed(self):
             self._update_device()
@@ -647,7 +687,7 @@ if tk is not None:
             self.render()
 
         def label_of(self, name):
-            """Label the user gave a channel of the sigrok-pico, else ''."""
+            """Label the user gave a channel of the sigrok-pico or Saleae Logic, else ''."""
             if self.decoding() or name not in self.labels:
                 return ''
             return self.labels[name].get().strip()
@@ -661,7 +701,8 @@ if tk is not None:
             self.render()
 
         def selected_channels(self):
-            return [name for name in ANALOG + DIGITAL if self.channels[name].get()]
+            analog, digital = self.groups()
+            return [name for name in analog + digital if self.channels[name].get()]
 
         def _can_choices(self):
             """Channels of the capture that can be decoded as CAN."""
@@ -681,7 +722,7 @@ if tk is not None:
         def _update_channels(self):
             """Text of the channel selection and the choice of the CAN channel."""
             parts = []
-            for group in (ANALOG, DIGITAL):
+            for group in self.groups():
                 chosen = [name for name in group if self.channels[name].get()]
                 if len(chosen) > 2 and group.index(chosen[-1]) - group.index(chosen[0]) == len(chosen) - 1:
                     parts.append('%s–%s' % (chosen[0], chosen[-1]))
@@ -730,7 +771,9 @@ if tk is not None:
             theme = Theme(window)
             body = tk.Frame(window, background=C.APP_BG)
             body.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
-            for title, group, rows in ((tr('Analog'), ANALOG, 3), (tr('Digital'), DIGITAL, 7)):
+            analog, digital = self.groups()
+            pico = self._general() == 'sigrok-pico'
+            for title, group, rows in ((tr('Analog'), analog, 3 if pico else 8), (tr('Digital'), digital, 7 if pico else 8)):
                 card, bar = theme.pane(body, title)
                 card.pack(fill=tk.X, pady=(0, 10))
                 for text, value in ((tr('Keine'), False), (tr('Alle'), True)):
@@ -745,7 +788,11 @@ if tk is not None:
                     ttk.Entry(grid, textvariable=self.labels[name], width=14).grid(row=row, column=column + 1,
                                                                                    padx=(0, 16), pady=2)
             ttk.Label(body, text=tr('Das Textfeld neben einem Kanal ist seine Bezeichnung.')).pack(anchor=tk.W)
-            ttk.Label(body, text=tr('Analog: höchstens 400 / 240 / 160 kHz bei 1 / 2 / 3 Kanälen.')).pack(anchor=tk.W)
+            if pico:
+                ttk.Label(body, text=tr('Analog: höchstens 400 / 240 / 160 kHz bei 1 / 2 / 3 Kanälen.')).pack(anchor=tk.W)
+            else:
+                ttk.Label(body, text=tr('Jeder Eingang lässt sich gleichzeitig analog und digital aufzeichnen.')).pack(
+                    anchor=tk.W)
             ttk.Button(body, text=tr('Schließen'), command=self._close_channels).pack(anchor=tk.E, pady=(8, 0))
             window.protocol('WM_DELETE_WINDOW', self._close_channels)
             window.bind('<Escape>', lambda event: self._close_channels())
@@ -790,6 +837,7 @@ if tk is not None:
             self.port_box.configure(state='normal' if idle else 'disabled')
             self.input_box.configure(state='readonly' if idle else 'disabled')
             self.channel_button.state(['!disabled' if idle else 'disabled'])
+            self.threshold_box.configure(state='readonly' if idle else 'disabled')
             if not idle:
                 self._close_channels()
 
@@ -820,7 +868,9 @@ if tk is not None:
 
         def open_file(self):
             path = filedialog.askopenfilename(parent=self.root, title=tr('Aufzeichnung öffnen'),
-                                              filetypes=[(tr('Sigrok-Aufzeichnung'), '*.sr'),
+                                              filetypes=[(tr('Aufzeichnungen'), ('*.sr', '*.bin', '*.csv')),
+                                                         (tr('Sigrok-Aufzeichnung'), '*.sr'),
+                                                         (tr('Logic-2-Export (Saleae)'), ('*.bin', '*.csv')),
                                                          (tr('Alle Dateien'), '*')])
             if path:
                 self.load(path)
@@ -828,14 +878,14 @@ if tk is not None:
         def save_file(self):
             if self.capture is None:
                 return
-            name = os.path.basename(self.capture['path'])
+            name = os.path.splitext(os.path.basename(self.capture['path']))[0] + '.sr'
             path = ask_save_path(parent=self.root, title=tr('Aufzeichnung speichern unter…'),
                                                 initialfile=name, defaultextension='.sr',
                                                 filetypes=[(tr('Sigrok-Aufzeichnung'), '*.sr')])
             if not path:
                 return
             try:
-                if self.decoding():
+                if self.decoding() and self.capture['path'].lower().endswith('.sr'):
                     shutil.copyfile(self.capture['path'], path)
                 else:  # written anew: with the current labels
                     full = lambda name: ('%s %s' % (name, self.label_of(name))).strip()
@@ -857,7 +907,14 @@ if tk is not None:
 
             def work():
                 try:
-                    data = read_sigrok(path)
+                    if is_export(path):  # Logic 2 (Saleae): the whole export, on one sample grid
+                        data = read_export(path)
+                        data['digital'] = [(('%s %s' % (name, data['labels'].get(name, ''))).strip(), levels)
+                                           for name, levels in data['digital']]
+                        data['analog'] = [(('%s %s' % (name, data['labels'].get(name, ''))).strip(), values)
+                                          for name, values in data['analog']]
+                    else:
+                        data = read_sigrok(path)
                     labels, digital, analog = {}, [], []
                     for full, levels in data['digital']:
                         name, labels[name] = split_name(full)
@@ -868,7 +925,9 @@ if tk is not None:
                     capture = {'path': path, 'rate': data['rate'], 'digital': digital, 'analog': analog,
                                'labels': labels,
                                'samples': max(len(entry[1]) for entry in digital + analog),
-                               'name': os.path.basename(path)}
+                               'name': os.path.basename(path),
+                               'notes': [tr('Die Aufzeichnung wurde gekürzt (zu viele Daten).')]
+                               if data.get('truncated') else []}
                     self.queue.put(('capture', job, capture))
                 except Exception as error:
                     self.queue.put(('error', job, str(error)))
@@ -963,6 +1022,8 @@ if tk is not None:
                     self.fit()
                     self.busy = False
                     self._start_decode()
+                    if payload.get('notes'):
+                        messagebox.showwarning('Logic Analyzer', '\n\n'.join(payload['notes']), parent=self.root)
                 elif kind == 'decoded':
                     self.decoded = payload
                     self.busy = False
@@ -1020,7 +1081,7 @@ if tk is not None:
             if sampling is not None and sampling <= 0:
                 return
             if not self.decoding():
-                self._start_pico(sampling)
+                self._start_general(sampling)
                 return
             bus = self.get_bus() if self.get_bus is not None else None
             connection = dict(self.connection)
@@ -1064,17 +1125,20 @@ if tk is not None:
             threading.Thread(target=work, daemon=True).start()
             self._poll()
 
-        def _start_pico(self, sampling):
+        def _start_general(self, sampling):
+            """Recording with the sigrok-pico or the Saleae Logic (through Logic 2)."""
             channels = self.selected_channels()
             if not channels:
                 messagebox.showerror('Logic Analyzer', tr('Es ist kein Kanal gewählt.'), parent=self.root)
                 return
+            saleae = self.device.get() == 'Saleae Logic'
             port = self.port.get().strip()
             port = None if port.lower() in ('', 'auto') else port
-            rate = sampling or PICO_AUTO_RATE
+            threshold = None if self.threshold.get() == 'Auto' else float(self.threshold.get())
+            rate = sampling or (SALEAE_AUTO_RATE if saleae else PICO_AUTO_RATE)
             notes = []
             count = len([name for name in channels if name in ANALOG])
-            if count and rate > analog_limit(count):
+            if not saleae and count and rate > analog_limit(count):
                 if sampling:
                     notes.append(tr('Mit %d analogen Kanälen sind höchstens %d kHz möglich.')
                                  % (count, analog_limit(count) // 1000))
@@ -1090,9 +1154,12 @@ if tk is not None:
                 folder = None
                 try:
                     folder = tempfile.mkdtemp(prefix='canlogic')
+                    recorder = SaleaeRecording(channels, rate, threshold) if saleae else \
+                        PicoRecording(port, channels, rate)
+                    name = 'saleae_capture.sr' if saleae else 'sigrok_pico_capture.sr'
                     self.queue.put(('record_started', 0, {
-                        'pico': PicoRecording(port, channels, rate), 'notes': notes, 'folder': folder,
-                        'path': os.path.join(folder, 'sigrok_pico_capture.sr'), 'started': time.time()}))
+                        'recorder': recorder, 'notes': notes, 'folder': folder,
+                        'path': os.path.join(folder, name), 'started': time.time()}))
                 except Exception as error:
                     if folder:
                         shutil.rmtree(folder, ignore_errors=True)
@@ -1119,8 +1186,8 @@ if tk is not None:
             self.timer_job = None
             if self.recording is None:
                 return
-            pico = self.recording.get('pico')
-            if pico is not None and pico.finished():  # overflow or device removed
+            recorder = self.recording.get('recorder')
+            if recorder is not None and recorder.finished():  # overflow or device removed
                 self.stop_recording()
                 return
             seconds = int(time.time() - self.recording['started'])
@@ -1140,8 +1207,8 @@ if tk is not None:
         def _stop_work(self, info):
             result = {'folder': info['folder'], 'path': info['path']}
             try:
-                if 'pico' in info:
-                    result['notes'] = info['notes'] + info['pico'].stop(info['path'])
+                if 'recorder' in info:
+                    result['notes'] = info['notes'] + info['recorder'].stop(info['path'])
                 else:
                     with working_directory(info['folder']):
                         info['bus'].recording_stop()
@@ -1260,8 +1327,9 @@ if tk is not None:
                 items = [('digital', 'CAN', None, WAVE_HEIGHT), ('bits', 'CAN: Bits', None, ROW_HEIGHT),
                          ('fields', 'CAN: Fields', None, ROW_HEIGHT)]
             elif self.capture is None:
-                items = [('analog' if name in ANALOG else 'digital', name, None,
-                          ANALOG_HEIGHT if name in ANALOG else CHANNEL_HEIGHT) for name in self.selected_channels()]
+                analog = self.groups()[0]
+                items = [('analog' if name in analog else 'digital', name, None,
+                          ANALOG_HEIGHT if name in analog else CHANNEL_HEIGHT) for name in self.selected_channels()]
             else:
                 items = [('analog', name, values, ANALOG_HEIGHT) for name, values in self.capture['analog']]
                 single = len(self.capture['digital']) == 1 and not items
@@ -1561,12 +1629,16 @@ if tk is not None:
         # ------------------------------------------------------------ window
 
         def window_settings(self):
-            return {'geometry': window_geometry(self.root), 'bitrate': self.bitrate.get(), 'fd': self.fd.get(),
-                    'data_bitrate': self.data_bitrate.get(), 'sample_rate': self.sample_rate.get(),
-                    'device': self.device.get(), 'port': self.port.get(), 'input': self.input.get(),
-                    'channels': self.selected_channels(),
-                    'labels': dict((name, variable.get().strip()) for name, variable in self.labels.items()
-                                   if variable.get().strip())}
+            settings = {'geometry': window_geometry(self.root), 'bitrate': self.bitrate.get(), 'fd': self.fd.get(),
+                        'data_bitrate': self.data_bitrate.get(), 'sample_rate': self.sample_rate.get(),
+                        'device': self.device.get(), 'port': self.port.get(), 'input': self.input.get(),
+                        'threshold': self.threshold.get()}
+            for kind, (channel_key, label_key) in SETTING_KEYS.items():
+                analog, digital = CHANNEL_GROUPS[kind]
+                settings[channel_key] = [name for name in analog + digital if self.channel_sets[kind][name].get()]
+                settings[label_key] = dict((name, variable.get().strip())
+                                           for name, variable in self.label_sets[kind].items() if variable.get().strip())
+            return settings
 
         def close(self):
             self.job += 1  # stops a running decoder

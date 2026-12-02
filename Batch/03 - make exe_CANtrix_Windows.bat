@@ -59,6 +59,13 @@ if errorlevel 1 (
     call set "EXTRA=%%EXTRA%% --collect-all pyvisa --collect-all pyvisa_py"
 )
 
+%PYTHON% -c "import saleae.automation" >nul 2>nul
+if errorlevel 1 (
+    echo logic2-automation ist nicht installiert: Aufzeichnen mit Saleae Logic geht in der exe nicht.
+) else (
+    call set "EXTRA=%%EXTRA%% --collect-all saleae --collect-all grpc"
+)
+
 %PYTHON% -c "import lauterbach.trace32.rcl" >nul 2>nul
 if errorlevel 1 (
     echo TRACE32-RCL ist nicht installiert: TRACE32-Funktionen fehlen in der exe.
