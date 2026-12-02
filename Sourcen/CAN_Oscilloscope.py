@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Fenster "Oszilloskop": Bildschirm, Einstellungen und Messungen eines Oszilloskops (Keysight DSOX4024A,
-Rohde & Schwarz RTB2004) per LAN oder USB über PyVISA, dazu ein Demo-Modus ohne Gerät.
+"""Fenster "Oszilloskop": Bildschirm, Einstellungen und Messungen eines Oszilloskops (Keysight InfiniiVision
+3000 T, 4000 X, 6000 X, Rohde & Schwarz RTB2002/RTB2004, RTM3002/RTM3004, RTA4004) per LAN oder USB über PyVISA, dazu ein Demo-Modus ohne Gerät.
 
 Übernommen aus dem Projekt "Oszilloskop" (scope_ui.py), im Stil der CANtrix-Fenster (Theme, Palette C, tr()).
 Gerätezugriff in CAN_ScopeDevice.py, Gerätebefehle in CAN_ScopeProfiles.py. Die Geräteabfragen laufen in einem
@@ -24,7 +24,7 @@ except ImportError:
 from CAN_Common import C, Theme, apply_appearance, ask_save_path, initial_geometry, window_geometry
 from CAN_Language import EN, load_language, set_text, tr
 from CAN_ScopeDevice import DemoOscilloscope, Oscilloscope
-from CAN_ScopeProfiles import PROFILES, parse_number
+from CAN_ScopeProfiles import DEMO_MODELS, PROFILES, parse_number
 
 BACKENDS = ('@ivi', '@py')
 INTERVALS = ('1', '2', '5', '10')  # seconds between two pictures with "Auto-Bild"
@@ -148,6 +148,7 @@ if tk is not None:
             self.ready_buttons = []  # enabled while connected and idle
             self.feature_buttons = []  # (button, profile feature)
             self.channel_entries = []
+            self.channel_frames = []
             self.form_entries = []
             self.variables = dict((command, tk.StringVar()) for profile in PROFILES.values()
                                   for command in profile.settings)
@@ -158,7 +159,7 @@ if tk is not None:
             self.measured = None  # (channel, [(label, value or None, unit)]) of the last measurement
             self.address = tk.StringVar(value=str(saved('address', '')))
             self.backend = tk.StringVar(value=saved('backend') if saved('backend') in BACKENDS else '@ivi')
-            self.demo_model = tk.StringVar(value=saved('demo_model') if saved('demo_model') in PROFILES
+            self.demo_model = tk.StringVar(value=saved('demo_model') if saved('demo_model') in DEMO_MODELS
                                            else 'DSOX4024A')
             self.timeout = tk.StringVar(value=str(saved('timeout', '15')))
             self.directory = tk.StringVar(value=str(saved('directory') or DEFAULT_DIRECTORY))
@@ -179,7 +180,7 @@ if tk is not None:
             self.console_binary = tk.BooleanVar(value=False)
             self.channel_titles = []
             set_text(self.status, 'Bereit. IP-Adresse oder VISA-Ressource eingeben und verbinden.')
-            set_text(self.identity, 'DSOX4024A · RTB2004 · 4 Analogkanäle')
+            set_text(self.identity, 'Keysight InfiniiVision 3000 T, 4000 X, 6000 X · R&S RTB2000, RTM3000, RTA4000')
             set_text(self.image_status, 'Noch kein Bildschirmbild abgerufen')
             set_text(self.measure_results, 'Noch keine Messwerte abgerufen.')
             self._build_layout()
@@ -233,7 +234,7 @@ if tk is not None:
             self.connect_button.pack(side=tk.LEFT)
             self.demo_button = ttk.Button(row, text=tr('Demo starten'), command=self.start_demo)
             self.demo_button.pack(side=tk.LEFT, padx=(12, 6))
-            self.demo_box = ttk.Combobox(row, textvariable=self.demo_model, values=tuple(PROFILES), width=11,
+            self.demo_box = ttk.Combobox(row, textvariable=self.demo_model, values=DEMO_MODELS, width=11,
                                          state='readonly')
             self.demo_box.pack(side=tk.LEFT, padx=(0, 4))
 
@@ -278,14 +279,13 @@ if tk is not None:
             self._button(bar, tr('Bild aktualisieren'), self.refresh_screen).pack(side=tk.RIGHT)
             self.theme.bar_label(bar, self.image_status)
             # Channels: title over knob | V/div field, unit and apply button.
-            channels = ttk.Frame(card, padding=(8, 0, 8, 8))
+            channels = self.channel_bar = ttk.Frame(card, padding=(8, 0, 8, 8))
             channels.pack(side=tk.BOTTOM, fill=tk.X)
             for number in range(1, 5):
-                channels.columnconfigure(number - 1, weight=1, uniform='channel')
                 frame = tk.Frame(channels, background=C.SURFACE, highlightthickness=1, highlightbackground=C.LINE,
                                  highlightcolor=C.LINE)
-                frame.grid(row=0, column=number - 1, sticky=tk.NSEW, padx=(0 if number == 1 else 6, 0))
                 frame.columnconfigure(1, weight=1)
+                self.channel_frames.append(frame)
                 title = tk.StringVar()
                 set_text(title, '●  Kanal %s', number)
                 self.channel_titles.append(title)
@@ -305,6 +305,7 @@ if tk is not None:
                          font=self.theme.font_label).pack(side=tk.LEFT, padx=(4, 0))
                 self._button(frame, tr('Übernehmen'), lambda number=number: self.apply_channel(number)).grid(
                     row=2, column=1, sticky=tk.EW, padx=(2, 6), pady=(4, 6))
+            self._show_channels()
             self.screen = tk.Canvas(card, background=C.APP_BG, highlightthickness=0, width=SCREEN_SIZE[0],
                                     height=SCREEN_SIZE[1])
             self.screen.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
@@ -394,8 +395,9 @@ if tk is not None:
         def _build_measurements(self, parent):
             ttk.Label(parent, text=tr('Automatische Messungen'), font=self.theme.font_title).pack(
                 anchor=tk.W, pady=(4, 10))
-            ttk.Combobox(parent, textvariable=self.measure_channel, state='readonly',
-                         values=tuple('CHANnel%d' % number for number in range(1, 5))).pack(fill=tk.X)
+            self.measure_box = ttk.Combobox(parent, textvariable=self.measure_channel, state='readonly',
+                                            values=tuple('CHANnel%d' % number for number in range(1, 5)))
+            self.measure_box.pack(fill=tk.X)
             self._feature_button(parent, 'measurements', tr('Messwerte abrufen'), self.measure,
                                  'Accent.TButton').pack(fill=tk.X, pady=10)
             ttk.Label(parent, textvariable=self.measure_results, justify=tk.LEFT, font=self.theme.font_mono).pack(
@@ -513,9 +515,26 @@ if tk is not None:
             except ValueError:
                 set_text(self.status, 'Zuerst die Kanalwerte vom Gerät lesen oder eine gültige Skalierung eingeben.')
 
+        def _show_channels(self):
+            """Show one channel card per analog channel of the model (2 or 4)."""
+            count = self.scope.profile.channels
+            for number, frame in enumerate(self.channel_frames, 1):
+                shown = number <= count
+                self.channel_bar.columnconfigure(number - 1, weight=1 if shown else 0,
+                                                 uniform='channel' if shown else '')
+                if shown:
+                    frame.grid(row=0, column=number - 1, sticky=tk.NSEW, padx=(0 if number == 1 else 6, 0))
+                else:
+                    frame.grid_remove()
+
         def apply_profile(self):
             """Show the groups and channel fields of the connected model; the values are read again."""
             profile = self.scope.profile
+            self._show_channels()
+            channels = tuple('CHANnel%d' % number for number in range(1, profile.channels + 1))
+            self.measure_box.configure(values=channels)
+            if self.measure_channel.get() not in channels:
+                self.measure_channel.set(channels[0])
             for number, entry in enumerate(self.channel_entries, 1):
                 entry.configure(textvariable=self.variables[profile.channel_scale.format(n=number)])
             if profile.measurements:
@@ -722,7 +741,7 @@ if tk is not None:
 
         def disconnected(self):
             self.live.set(False)
-            set_text(self.identity, '%s · 4 Analogkanäle', self.scope.profile.model)
+            set_text(self.identity, '%s · %s Analogkanäle', self.scope.profile.model, self.scope.profile.channels)
             set_text(self.image_status, 'Offline – letztes Bild bleibt als Vorschau sichtbar')
             set_text(self.status, 'Verbindung getrennt.')
 

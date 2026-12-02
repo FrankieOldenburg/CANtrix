@@ -6,8 +6,13 @@ mit tr() (CAN_Language.EN).
 
 DSOX4024A commands follow the Keysight 4000 X-Series programmer's guide:
 https://www.keysight.com/us/en/assets/9023-40025/miscellaneous/4k_X-Series_prog_guide.pdf
+The other InfiniiVision 4000 X models, the 3000 T and the 6000 X (DSOX and MSOX) use the same command set; only
+the number of channels and of WaveGens (3000 T: one, addressed as :WGEN) differ. Digital channels of the MSO
+models are not shown. Not checked against their programmer's guides or real devices.
 RTB2004 commands follow the R&S RTB2000 user manual (1333.1611), remote control chapter:
 https://scdn.rohde-schwarz.com/ur/pws/dl_downloads/pdm/cl_manuals/user_manual/1333_1611_01/RTB_UserManual_de_12.pdf
+RTB2002, RTM3002/RTM3004 and RTA4004 use the same command set (same R&S platform); only the number of channels
+differs, and RTM/RTA have a 50 Ω input (coupling DC). Not checked against their manuals or real devices.
 """
 import math
 import re
@@ -15,7 +20,6 @@ import re
 from CAN_Language import tr
 
 
-CHANNELS = tuple(f"CHANnel{n}" for n in range(1, 5))
 ON_OFF = {"Aus": "0", "Ein": "1"}
 
 
@@ -89,7 +93,9 @@ def choices(*tokens):
     return {token: token for token in tokens}
 
 
-def dsox_sections():
+def dsox_sections(channels=4, wavegens=2):
+    CHANNELS = tuple(f"CHANnel{n}" for n in range(1, channels + 1))
+    generators = ("WGEN1", "WGEN2") if wavegens == 2 else ("WGEN",)
     result = {  # ordered (Python 3.6 keeps the insertion order)
         "Horizontal": [
             Setting("Modus", ":TIMebase:MODE", choices("MAIN", "WINDow", "XY", "ROLL")),
@@ -108,7 +114,7 @@ def dsox_sections():
             Setting("HF-Unterdrückung", ":TRIGger:HFReject", ON_OFF),
         ],
         "Flankentrigger": [
-            Setting("Quelle", ":TRIGger:EDGE:SOURce", choices(*CHANNELS, "EXTernal", "LINE", "WGEN1", "WGEN2", "WMOD")),
+            Setting("Quelle", ":TRIGger:EDGE:SOURce", choices(*CHANNELS, "EXTernal", "LINE", *generators, "WMOD")),
             Setting("Flanke", ":TRIGger:EDGE:SLOPe", {"Steigend": "POSitive", "Fallend": "NEGative", "Beide": "EITHer", "Alternierend": "ALTernate"}),
             Setting("Pegel", ":TRIGger:EDGE:LEVel", unit="V"),
             Setting("Kopplung", ":TRIGger:EDGE:COUPling", choices("AC", "DC", "LFReject")),
@@ -148,7 +154,7 @@ def dsox_sections():
             Setting("Auto Range", ":DVM:ARANge", ON_OFF),
         ],
     }
-    for n in range(1, 5):
+    for n in range(1, channels + 1):
         prefix = f":CHANnel{n}"
         result[f"Kanal {n}"] = [
             Setting("Kanal anzeigen", prefix + ":DISPlay", ON_OFF),
@@ -174,8 +180,10 @@ def dsox_sections():
             Setting("FFT: Mitte", prefix + ":FFT:CENTer", unit="Hz"),
             Setting("FFT: Spannweite", prefix + ":FFT:SPAN", unit="Hz", minimum=1e-12),
         ]
-        prefix = f":WGEN{n}"
-        result[f"WaveGen {n} (Option)"] = [
+        if n > wavegens:
+            continue
+        prefix = f":WGEN{n}" if wavegens == 2 else ":WGEN"
+        result[f"WaveGen {n} (Option)" if wavegens == 2 else "WaveGen (Option)"] = [
             Setting("Signalform", prefix + ":FUNCtion", choices("SINusoid", "SQUare", "RAMP", "PULSe", "DC", "NOISe", "SINC", "EXPRise", "EXPFall", "CARDiac", "GAUSsian", "ARBitrary")),
             Setting("Last", prefix + ":OUTPut:LOAD", {"Hochohmig": "ONEMeg", "50 Ω": "FIFTy"}),
             Setting("Frequenz", prefix + ":FREQuency", unit="Hz", minimum=.1, maximum=20e6),
@@ -186,9 +194,12 @@ def dsox_sections():
     return result
 
 
-def rtb_sections():
-    sources = {"Kanal 1": "CH1", "Kanal 2": "CH2", "Kanal 3": "CH3", "Kanal 4": "CH4",
-               "Extern": "EXTernanalog", "Netz": "LINE"}
+def rtb_sections(channels=4, fifty_ohm=False):
+    sources = {f"Kanal {n}": f"CH{n}" for n in range(1, channels + 1)}
+    sources.update({"Extern": "EXTernanalog", "Netz": "LINE"})
+    coupling = {"DC": "DCLimit", "AC": "ACLimit", "Masse": "GND"}
+    if fifty_ohm:
+        coupling["DC 50 Ω"] = "DC"
     result = {
         "Horizontal": [
             Setting("Zeit / Division", "TIMebase:SCALe", unit="s", minimum=1e-9, maximum=50),
@@ -204,19 +215,19 @@ def rtb_sections():
         "Flankentrigger": [
             Setting("Quelle", "TRIGger:A:SOURce", sources),
             Setting("Flanke", "TRIGger:A:EDGE:SLOPe", {"Steigend": "POSitive", "Fallend": "NEGative", "Beide": "EITHer"}),
-            *(Setting(f"Pegel Kanal {n}", f"TRIGger:A:LEVel{n}:VALue", unit="V") for n in range(1, 5)),
+            *(Setting(f"Pegel Kanal {n}", f"TRIGger:A:LEVel{n}:VALue", unit="V") for n in range(1, channels + 1)),
             Setting("Pegel Extern", "TRIGger:A:LEVel5:VALue", unit="V"),
             Setting("Kopplung", "TRIGger:A:EDGE:COUPling", choices("DC", "AC", "LFReject")),
             Setting("HF-Filter", "TRIGger:A:EDGE:FILTer:HFReject", ON_OFF),
             Setting("Rauschunterdrückung", "TRIGger:A:EDGE:FILTer:NREJect", ON_OFF),
         ],
     }
-    for n in range(1, 5):
+    for n in range(1, channels + 1):
         prefix = f"CHANnel{n}"
         result[f"Kanal {n}"] = [
             Setting("Kanal anzeigen", prefix + ":STATe", ON_OFF),
             Setting("Tastkopf-Faktor", f"PROBe{n}:SETup:ATTenuation:MANual", minimum=.0001, maximum=10e6),
-            Setting("Kopplung", prefix + ":COUPling", {"DC": "DCLimit", "AC": "ACLimit", "Masse": "GND"}),
+            Setting("Kopplung", prefix + ":COUPling", coupling),
             Setting("Spannung / Division", prefix + ":SCALe", unit="V", minimum=1e-12),
             Setting("Offset", prefix + ":OFFSet", unit="V"),
             Setting("Position (Div)", prefix + ":POSition", minimum=-5, maximum=5),
@@ -233,8 +244,9 @@ class Profile(object):
     channel_scale: command template with {n}; screen_prepare: commands sent before the screenshot query."""
 
     def __init__(self, model, sections, actions, channel_scale, screen_prepare, screen_query, setup_query,
-                 error_query, capture_queries, measurements=False, configuration=False):
+                 error_query, capture_queries, measurements=False, configuration=False, channels=4):
         self.model, self.sections, self.actions, self.channel_scale = model, sections, actions, channel_scale
+        self.channels = channels
         self.screen_prepare, self.screen_query, self.setup_query = screen_prepare, screen_query, setup_query
         self.error_query, self.capture_queries = error_query, capture_queries
         self.measurements, self.configuration = measurements, configuration
@@ -244,82 +256,121 @@ class Profile(object):
         return {field.command: field for group in self.sections.values() for field in group}
 
 
-def capture_queries(general, channel):
+def capture_queries(general, channel, channels=4):
     queries = list(general)
-    for n in range(1, 5):
+    for n in range(1, channels + 1):
         queries.extend((f"Kanal {n}: {label}", command.format(n=n)) for label, command in channel)
     return tuple(queries)
 
 
-DSOX4024A = Profile(
-    model="DSOX4024A",
-    sections=dsox_sections(),
-    actions={
-        "run": ":RUN", "stop": ":STOP", "single": ":SINGle", "autoscale": ":AUToscale",
-        "force": ":TRIGger:FORCe", "find_level": ":TRIGger:LEVel:ASETup",
-        "clear_persistence": ":DISPlay:CLEar",
-    },
-    channel_scale=":CHANnel{n}:SCALe",
-    screen_prepare=(),
-    screen_query=":DISPlay:DATA? PNG, COLor",
-    setup_query=":SYSTem:SETup?",
-    error_query=":SYSTem:ERRor?",
-    capture_queries=capture_queries(
-        [
-            ("Zeitbasis-Modus", ":TIMebase:MODE?"),
-            ("Zeitbasis [s/div]", ":TIMebase:SCALe?"),
-            ("Zeitversatz [s]", ":TIMebase:POSition?"),
-            ("Erfassungsmodus", ":ACQuire:TYPE?"),
-            ("Trigger-Modus", ":TRIGger:MODE?"),
-            ("Trigger-Sweep", ":TRIGger:SWEep?"),
-        ],
-        [
-            ("Anzeige", ":CHANnel{n}:DISPlay?"), ("Skalierung [V/div]", ":CHANnel{n}:SCALe?"),
-            ("Offset [V]", ":CHANnel{n}:OFFSet?"), ("Kopplung", ":CHANnel{n}:COUPling?"),
-            ("Tastkopf-Faktor", ":CHANnel{n}:PROBe?"),
-        ],
-    ),
-    measurements=True,
-    configuration=True,
-)
+def keysight_profile(model, channels, wavegens=2):
+    """Keysight InfiniiVision 3000 T, 4000 X and 6000 X: same commands, channels from the model name."""
+    return Profile(
+        model=model,
+        sections=dsox_sections(channels, wavegens),
+        actions={
+            "run": ":RUN", "stop": ":STOP", "single": ":SINGle", "autoscale": ":AUToscale",
+            "force": ":TRIGger:FORCe", "find_level": ":TRIGger:LEVel:ASETup",
+            "clear_persistence": ":DISPlay:CLEar",
+        },
+        channel_scale=":CHANnel{n}:SCALe",
+        screen_prepare=(),
+        screen_query=":DISPlay:DATA? PNG, COLor",
+        setup_query=":SYSTem:SETup?",
+        error_query=":SYSTem:ERRor?",
+        capture_queries=capture_queries(
+            [
+                ("Zeitbasis-Modus", ":TIMebase:MODE?"),
+                ("Zeitbasis [s/div]", ":TIMebase:SCALe?"),
+                ("Zeitversatz [s]", ":TIMebase:POSition?"),
+                ("Erfassungsmodus", ":ACQuire:TYPE?"),
+                ("Trigger-Modus", ":TRIGger:MODE?"),
+                ("Trigger-Sweep", ":TRIGger:SWEep?"),
+            ],
+            [
+                ("Anzeige", ":CHANnel{n}:DISPlay?"), ("Skalierung [V/div]", ":CHANnel{n}:SCALe?"),
+                ("Offset [V]", ":CHANnel{n}:OFFSet?"), ("Kopplung", ":CHANnel{n}:COUPling?"),
+                ("Tastkopf-Faktor", ":CHANnel{n}:PROBe?"),
+            ],
+            channels,
+        ),
+        measurements=True,
+        configuration=True,
+        channels=channels,
+    )
 
-RTB2004 = Profile(
-    model="RTB2004",
-    sections=rtb_sections(),
-    actions={
-        "run": "RUN", "stop": "STOP", "single": "SINGle", "autoscale": "AUToscale",
-        "force": "*TRG", "find_level": "TRIGger:A:FINDlevel",
-        "clear_persistence": "DISPlay:PERSistence:CLEar",
-    },
-    channel_scale="CHANnel{n}:SCALe",
-    screen_prepare=("HCOPy:FORMat PNG",),
-    screen_query="HCOPy:DATA?",
-    setup_query="SYSTem:SET?",
-    error_query="SYSTem:ERRor?",
-    capture_queries=capture_queries(
-        [
-            ("Zeitbasis [s/div]", "TIMebase:SCALe?"),
-            ("Zeitversatz [s]", "TIMebase:POSition?"),
-            ("Erfassungsmodus", "ACQuire:TYPE?"),
-            ("Trigger-Typ", "TRIGger:A:TYPE?"),
-            ("Trigger-Sweep", "TRIGger:A:MODE?"),
-            ("Trigger-Quelle", "TRIGger:A:SOURce?"),
-        ],
-        [
-            ("Anzeige", "CHANnel{n}:STATe?"), ("Skalierung [V/div]", "CHANnel{n}:SCALe?"),
-            ("Offset [V]", "CHANnel{n}:OFFSet?"), ("Kopplung", "CHANnel{n}:COUPling?"),
-            ("Tastkopf-Faktor", "PROBe{n}:SETup:ATTenuation:MANual?"),
-        ],
-    ),
-)
 
-PROFILES = {profile.model: profile for profile in (DSOX4024A, RTB2004)}
+def keysight_profiles():
+    """All supported Keysight models: DSOX and MSOX of the 4000 X, 3000 T and 6000 X series."""
+    series = (
+        (("4022A", 2), ("4024A", 4), ("4032A", 2), ("4034A", 4), ("4052A", 2), ("4054A", 4), ("4104A", 4),
+         ("4154A", 4)),
+        (("3012T", 2), ("3014T", 4), ("3022T", 2), ("3024T", 4), ("3032T", 2), ("3034T", 4), ("3052T", 2),
+         ("3054T", 4), ("3102T", 2), ("3104T", 4)),
+        (("6002A", 2), ("6004A", 4)),
+    )
+    return [keysight_profile(kind + number, channels, 1 if number.endswith("T") else 2)
+            for models in series for number, channels in models for kind in ("DSOX", "MSOX")]
+
+
+def rohde_profile(model, channels, fifty_ohm=False):
+    """R&S RTB2000, RTM3000 and RTA4000: same commands, number of channels from the model name."""
+    return Profile(
+        model=model,
+        sections=rtb_sections(channels, fifty_ohm),
+        actions={
+            "run": "RUN", "stop": "STOP", "single": "SINGle", "autoscale": "AUToscale",
+            "force": "*TRG", "find_level": "TRIGger:A:FINDlevel",
+            "clear_persistence": "DISPlay:PERSistence:CLEar",
+        },
+        channel_scale="CHANnel{n}:SCALe",
+        screen_prepare=("HCOPy:FORMat PNG",),
+        screen_query="HCOPy:DATA?",
+        setup_query="SYSTem:SET?",
+        error_query="SYSTem:ERRor?",
+        capture_queries=capture_queries(
+            [
+                ("Zeitbasis [s/div]", "TIMebase:SCALe?"),
+                ("Zeitversatz [s]", "TIMebase:POSition?"),
+                ("Erfassungsmodus", "ACQuire:TYPE?"),
+                ("Trigger-Typ", "TRIGger:A:TYPE?"),
+                ("Trigger-Sweep", "TRIGger:A:MODE?"),
+                ("Trigger-Quelle", "TRIGger:A:SOURce?"),
+            ],
+            [
+                ("Anzeige", "CHANnel{n}:STATe?"), ("Skalierung [V/div]", "CHANnel{n}:SCALe?"),
+                ("Offset [V]", "CHANnel{n}:OFFSet?"), ("Kopplung", "CHANnel{n}:COUPling?"),
+                ("Tastkopf-Faktor", "PROBe{n}:SETup:ATTenuation:MANual?"),
+            ],
+            channels,
+        ),
+        channels=channels,
+    )
+
+
+RTB2002 = rohde_profile("RTB2002", 2)
+RTB2004 = rohde_profile("RTB2004", 4)
+RTM3002 = rohde_profile("RTM3002", 2, fifty_ohm=True)
+RTM3004 = rohde_profile("RTM3004", 4, fifty_ohm=True)
+RTA4004 = rohde_profile("RTA4004", 4, fifty_ohm=True)
+
+PROFILES = {profile.model: profile for profile in keysight_profiles() + [RTB2002, RTB2004, RTM3002, RTM3004, RTA4004]}
+DSOX4024A = PROFILES["DSOX4024A"]
+# One model per series and number of channels for the demo mode.
+DEMO_MODELS = ("DSOX4024A", "DSOX4022A", "MSOX3054T", "DSOX6004A", "RTB2002", "RTB2004", "RTM3002", "RTM3004",
+               "RTA4004")
+SUPPORTED = "Keysight InfiniiVision 3000 T, 4000 X, 6000 X; R&S RTB2000, RTM3000, RTA4000"
+# Also recognised when the *IDN? answer adds something to the model name (e.g. "RTM3004-B1").
+MODEL_PREFIX = re.compile(r"(RT[BMA]\d{4}|[DM]SOX\d{4}[AT])")
 
 
 def profile_for(identity):
     """Select the profile from an *IDN? answer."""
     fields = identity.split(",")
     model = re.sub(r"[^A-Z0-9]", "", fields[1].upper()) if len(fields) >= 2 else ""
+    match = MODEL_PREFIX.match(model)
+    if match and match.group(1) in PROFILES:
+        model = match.group(1)
     if model not in PROFILES:
-        raise ValueError(tr("Nicht unterstütztes Gerät (erwartet %s): %s") % (tr(" oder ").join(PROFILES), identity))
+        raise ValueError(tr("Nicht unterstütztes Gerät (erwartet %s): %s") % (SUPPORTED, identity))
     return PROFILES[model]

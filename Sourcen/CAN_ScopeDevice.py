@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from CAN_Language import tr
-from CAN_ScopeProfiles import DSOX4024A, RTB2004, profile_for
+from CAN_ScopeProfiles import DSOX4024A, profile_for
 
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -133,9 +133,10 @@ class ControlMixin:
 
 
 class DemoDevice:
-    """Small in-memory SCPI/VISA stand-in used by the GUI demo mode."""
+    """Small in-memory SCPI/VISA stand-in used by the GUI demo mode (Keysight commands)."""
 
-    def __init__(self):
+    def __init__(self, profile=DSOX4024A):
+        self.model, self.channels = profile.model, profile.channels
         self.read_termination = "\n"
         self.write_termination = "\n"
         self.chunk_size = 1024 * 1024
@@ -156,7 +157,7 @@ class DemoDevice:
             ":DISPlay:LABel": "1", ":DVM:ENABle": "0", ":DVM:SOURce": "CHAN1",
             ":DVM:MODE": "DC", ":DVM:ARANge": "1",
         }
-        for channel in range(1, 5):
+        for channel in range(1, self.channels + 1):
             prefix = f":CHANnel{channel}"
             self.values.update({
                 f"{prefix}:DISPlay": "1", f"{prefix}:PROBe": "1",
@@ -172,13 +173,12 @@ class DemoDevice:
             ":FUNCtion2:OPERation": "FFT", ":FUNCtion2:SOURce1": "CHAN1",
             ":FUNCtion2:SOURce2": "CHAN2", ":FUNCtion2:DISPlay": "0",
             ":FUNCtion2:SCALe": "1", ":FUNCtion2:OFFSet": "0",
-            ":WGEN1:FUNCtion": "SIN", ":WGEN1:OUTPut:LOAD": "ONEM",
-            ":WGEN1:FREQuency": "1000", ":WGEN1:VOLTage": "1",
-            ":WGEN1:VOLTage:OFFSet": "0", ":WGEN1:OUTPut": "0",
-            ":WGEN2:FUNCtion": "SIN", ":WGEN2:OUTPut:LOAD": "ONEM",
-            ":WGEN2:FREQuency": "1000", ":WGEN2:VOLTage": "1",
-            ":WGEN2:VOLTage:OFFSet": "0", ":WGEN2:OUTPut": "0",
         })
+        for prefix in (":WGEN1", ":WGEN2", ":WGEN"):
+            self.values.update({
+                f"{prefix}:FUNCtion": "SIN", f"{prefix}:OUTPut:LOAD": "ONEM", f"{prefix}:FREQuency": "1000",
+                f"{prefix}:VOLTage": "1", f"{prefix}:VOLTage:OFFSet": "0", f"{prefix}:OUTPut": "0",
+            })
 
     def close(self):
         pass
@@ -193,7 +193,7 @@ class DemoDevice:
         elif upper in (":SINGLE", ":SING", "SINGLE"):
             self.running = False
         elif upper.startswith(":AUTOSCALE"):
-            for channel in range(1, 5):
+            for channel in range(1, self.channels + 1):
                 self.values[f":CHANnel{channel}:SCALe"] = "1"
                 self.values[f":CHANnel{channel}:OFFSet"] = "0"
         elif upper.startswith(":TRIGGER:FORCE") or upper.startswith(":TRIG:FORCE"):
@@ -212,7 +212,7 @@ class DemoDevice:
         command = command.strip()
         upper = command.upper()
         if upper == "*IDN?":
-            return "KEYSIGHT,DSOX4024A,DEMO,1.0\n"
+            return "KEYSIGHT TECHNOLOGIES,%s,DEMO,1.0\n" % self.model.replace("SOX", "SO-X ")
         if upper == "*OPT?":
             return "DEMO,NO-HARDWARE\n"
         if upper in (":SYST:ERR?", ":SYSTEM:ERROR?"):
@@ -269,6 +269,8 @@ class DemoDevice:
 
     def channel_trace(self, channel):
         prefix = f":CHANnel{channel}"
+        if channel > self.channels:
+            return 1, 0, False
         return (float(self.values[f"{prefix}:SCALe"] or 1), float(self.values[f"{prefix}:OFFSet"] or 0),
                 self.values[f"{prefix}:DISPlay"] not in ("0", "OFF"))
 
@@ -322,10 +324,10 @@ class DemoDevice:
 
 
 class DemoRtbDevice(DemoDevice):
-    """The same stand-in speaking the RTB2004 commands."""
+    """The same stand-in speaking the R&S commands (RTB2000, RTM3000, RTA4000)."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, profile):
+        super().__init__(profile)
         self.values = {
             "TIMebase:SCALe": "1e-3", "TIMebase:POSition": "0", "TIMebase:REFerence": "50",
             "ACQuire:TYPE": "REF", "TRIGger:A:TYPE": "EDGE", "TRIGger:A:MODE": "AUTO",
@@ -334,8 +336,8 @@ class DemoRtbDevice(DemoDevice):
             "TRIGger:A:EDGE:COUPling": "DC", "TRIGger:A:EDGE:FILTer:HFReject": "0",
             "TRIGger:A:EDGE:FILTer:NREJect": "0",
         }
-        self.values.update({f"TRIGger:A:LEVel{n}:VALue": "0" for n in range(1, 6)})
-        for channel in range(1, 5):
+        self.values.update({f"TRIGger:A:LEVel{n}:VALue": "0" for n in list(range(1, self.channels + 1)) + [5]})
+        for channel in range(1, self.channels + 1):
             prefix = f"CHANnel{channel}"
             self.values.update({
                 f"{prefix}:STATe": "1", f"PROBe{channel}:SETup:ATTenuation:MANual": "1",
@@ -354,11 +356,11 @@ class DemoRtbDevice(DemoDevice):
         elif upper in ("STOP", "SINGLE", "*TRG"):
             self.running = False
         elif upper == "AUTOSCALE":
-            for channel in range(1, 5):
+            for channel in range(1, self.channels + 1):
                 self.values[f"CHANnel{channel}:SCALe"] = "1"
                 self.values[f"CHANnel{channel}:OFFSet"] = "0"
         elif upper == "TRIGGER:A:FINDLEVEL":
-            self.values.update({f"TRIGger:A:LEVel{n}:VALue": "0" for n in range(1, 6)})
+            self.values.update({f"TRIGger:A:LEVel{n}:VALue": "0" for n in list(range(1, self.channels + 1)) + [5]})
         elif upper in ("DISPLAY:PERSISTENCE:CLEAR", "HCOPY:FORMAT PNG"):
             pass
         else:
@@ -371,7 +373,7 @@ class DemoRtbDevice(DemoDevice):
     def query(self, command):
         command = command.strip()
         if command == "*IDN?":
-            return "Rohde&Schwarz,RTB2004,DEMO,1.0\n"
+            return f"Rohde&Schwarz,{self.model},DEMO,1.0\n"
         if command == "*OPT?":
             return "DEMO,NO-HARDWARE\n"
         if command == "*OPC?":
@@ -394,6 +396,8 @@ class DemoRtbDevice(DemoDevice):
 
     def channel_trace(self, channel):
         prefix = f"CHANnel{channel}"
+        if channel > self.channels:
+            return 1, 0, False
         return (float(self.values[f"{prefix}:SCALe"]), float(self.values[f"{prefix}:OFFSet"]),
                 self.values[f"{prefix}:STATe"] not in ("0", "OFF"))
 
@@ -411,7 +415,7 @@ class DemoOscilloscope(ControlMixin):
     def connect(self, _address="", _backend="@py"):
         self.disconnect()
         self.manager = None
-        self.device = DemoRtbDevice() if self.profile is RTB2004 else DemoDevice()
+        self.device = DemoRtbDevice(self.profile) if self.profile.model.startswith("RT") else DemoDevice(self.profile)
         self.identity = self.device.query("*IDN?").strip()
         self.resource = f"DEMO::{self.profile.model}::INSTR"
         return self.identity

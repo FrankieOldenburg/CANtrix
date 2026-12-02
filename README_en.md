@@ -312,16 +312,27 @@ A Raspberry Pi Pico with the firmware sigrok-pico (github.com/pico-coder/sigrok-
 
 ### Oscilloscope
 
-"View > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. Supported are the Keysight DSOX4024A and the Rohde & Schwarz RTB2004 (the model is recognized from `*IDN?` when connecting). This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The RTB2004 has not been tested with real hardware yet.
+"View > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The model is recognized from `*IDN?` when connecting, even if the device adds a suffix to the model name.
 
-- **Connect:** enter an IP address or a complete VISA address (e.g. `TCPIP0::192.168.1.100::inst0::INSTR` or `USB0::…::INSTR`), choose the backend and click "Connect". `@ivi` uses an installed VISA (Keysight IO Libraries, NI-VISA; recommended for USB), `@py` works for LAN without a vendor VISA. "Search devices" lists the VISA devices found and enters the first one (USB preferred). For USB on the RTB2004 set the USB mode **USB TMC** on the device. "Timeout (s)" applies to every query (1–120 s); after a transfer error the connection is closed.
-- **Demo mode:** "Start demo" with the model next to it shows the window without a device and without VISA (synthetic four-channel image, simulated settings and measurements).
+**Supported models** (models whose number ends in 2, e.g. DSOX4022A or RTB2002, have 2 channels, the others 4; the window shows only as many channel cards as the device has):
+
+- **Keysight InfiniiVision 4000 X:** DSOX4022A, DSOX4024A, DSOX4032A, DSOX4034A, DSOX4052A, DSOX4054A, DSOX4104A, DSOX4154A and the MSOX models of the same names (MSOX4022A … MSOX4154A). Two WaveGens (option).
+- **Keysight InfiniiVision 3000 T:** DSOX3012T, DSOX3014T, DSOX3022T, DSOX3024T, DSOX3032T, DSOX3034T, DSOX3052T, DSOX3054T, DSOX3102T, DSOX3104T and the MSOX models of the same names. One WaveGen (option).
+- **Keysight InfiniiVision 6000 X:** DSOX6002A, DSOX6004A, MSOX6002A, MSOX6004A. Two WaveGens (option).
+- **Rohde & Schwarz RTB2000:** RTB2002, RTB2004.
+- **Rohde & Schwarz RTM3000:** RTM3002, RTM3004 (additionally the coupling "DC 50 Ω").
+- **Rohde & Schwarz RTA4000:** RTA4004 (additionally the coupling "DC 50 Ω").
+
+Only the DSOX4024A has been tested with real hardware. The other Keysight models use its commands, the Rohde & Schwarz models the commands of the RTB2004 from its manual; single settings may differ. On the MSO models only the analog channels are shown (no digital channels). Measurements and "Save configuration…/Load configuration…" are available on Keysight devices only. Not supported are, among others, Keysight InfiniiVision 1000 X and 2000 X, Keysight Infiniium, the Rohde & Schwarz series HMO, RTC1000 and MXO as well as RTE/RTO.
+
+- **Connect:** enter an IP address or a complete VISA address (e.g. `TCPIP0::192.168.1.100::inst0::INSTR` or `USB0::…::INSTR`), choose the backend and click "Connect". `@ivi` uses an installed VISA (Keysight IO Libraries, NI-VISA; recommended for USB), `@py` works for LAN without a vendor VISA. "Search devices" lists the VISA devices found and enters the first one (USB preferred). For USB on the Rohde & Schwarz devices set the USB mode **USB TMC** on the device. "Timeout (s)" applies to every query (1–120 s); after a transfer error the connection is closed.
+- **Demo mode:** "Start demo" with the model next to it shows the window without a device and without VISA (synthetic image, simulated settings and measurements). There is one model per series and number of channels to choose from.
 - **Screen:** "Refresh image" fetches the current device image, "Auto image" repeats this every 1, 2, 5 or 10 seconds (single images, no video). Below it one knob per channel: dragging, a click on − / + or the arrow keys change the prepared V/div value, "Apply" sends it. A click on the channel title opens the settings of the channel. A new window is large enough for the whole image; a double-click on the image fits the window size to the image again (e.g. after making it smaller or with a device with another image size).
 - **Device:** "▶ Run", "■ Stop", "Single" and "Auto Scale" act directly on the device; they do not show the acquisition state.
-- **Settings:** choose a group (Horizontal, Trigger, Edge trigger, Channel 1–4 and on the DSOX4024A also Pulse width trigger, Acquisition, Display, Cursor, Math, WaveGen, Voltmeter), "Read from device", change values and "Apply". Only changed fields of the chosen group are sent, then read back. Numbers may have SI prefixes (`500m`, `20 us`, `1.5 MHz`). "Trigger" and "Edge" open the group and read it right away. "Save configuration…/Load configuration…" keeps the complete device setup as `.oszsetup` (DSOX4024A only).
-- **Measurements** (DSOX4024A only): frequency, period, peak–peak, minimum and maximum of the chosen channel; also "Trigger level to 50 %" and "Clear persistence".
+- **Settings:** choose a group (Horizontal, Trigger, Edge trigger, Channel 1–2 or 1–4 and on Keysight devices also Pulse width trigger, Acquisition, Display, Cursor, Math, WaveGen, Voltmeter), "Read from device", change values and "Apply". Only changed fields of the chosen group are sent, then read back. Numbers may have SI prefixes (`500m`, `20 us`, `1.5 MHz`). "Trigger" and "Edge" open the group and read it right away. "Save configuration…/Load configuration…" keeps the complete device setup as `.oszsetup` (Keysight only).
+- **Measurements** (Keysight only): frequency, period, peak–peak, minimum and maximum of the chosen channel; also "Trigger level to 50 %" and "Clear persistence".
 - **SCPI:** sends one command per call (no semicolon); queries with `?` show the answer, binary IEEE blocks can be saved to a file.
-- **Save:** "Save PNG + TXT" writes the screen image and a text file with the device identity, time base, trigger, the basic settings of the four channels and the binary setup block (Base64) to the storage location (default `~/Pictures/Oszilloscope`) in the subfolder `Screenshots_<date>`.
+- **Save:** "Save PNG + TXT" writes the screen image and a text file with the device identity, time base, trigger, the basic settings of all channels and the binary setup block (Base64) to the storage location (default `~/Pictures/Oszilloscope`) in the subfolder `Screenshots_<date>`.
 
 ### Appearance and language
 
