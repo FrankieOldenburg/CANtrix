@@ -32,6 +32,7 @@ from CAN_Common import ask_save_path, C, Theme, apply_appearance, attach_dialog,
     icon_line, initial_geometry, window_geometry
 from CAN_LogicExport import export as export_environment, is_valid_name, parse_start, start_text, variable_name
 from CAN_Language import language, set_text, tr
+from CAN_LogicTrigger import Trigger, TriggerDialog
 from CAN_SigrokPico import ANALOG, DIGITAL, PicoRecording, analog_limit, list_ports, write_sigrok
 from CAN_Saleae import ANALOG as SALEAE_ANALOG, AUTO_RATE as SALEAE_AUTO_RATE, DIGITAL as SALEAE_DIGITAL, \
     DIGITAL_RATES as SALEAE_RATES, THRESHOLDS, SaleaeRecording, is_export, read_export
@@ -473,6 +474,14 @@ def draw_export_icon(canvas, color):
     canvas.create_line(14, 4, 17, 7, 14, 10, **icon_line(blue, 1.5))
 
 
+def draw_trigger_icon(canvas, color):
+    """Rising edge with a flash: trigger on a CAN signal or an environment variable."""
+    canvas.create_line(5, 21, 11, 21, 11, 9, 17, 9, **icon_line(icon_hue(2), 1.5))
+    orange = icon_hue(3)
+    canvas.create_polygon(22, 5, 17, 15, 21, 15, 19, 25, 25, 13, 21, 13, 24, 5, fill=orange, outline=orange,
+                          tags=('icon',))
+
+
 def draw_cursor_icon(canvas, color):
     """Two marker lines with flags: cursors A and B."""
     for x, hue in ((11, C.DANGER), (19, C.WARNING)):
@@ -548,6 +557,12 @@ if tk is not None:
             self.on_export = None  # (trace path, database path): set by the analyzer, adds both to the configuration
             self.config_name = lambda: ''  # name of the configuration (for the generated database)
             self.export_dialog = None
+            # Trigger (CAN_LogicTrigger): setting of the dialog, compiled Trigger while armed (None = off)
+            self.database = None
+            trigger = self.settings.get('trigger')
+            self.trigger_setting = dict(trigger) if isinstance(trigger, dict) else {}
+            self.trigger = None
+            self.trigger_dialog = None
             self.status = tk.StringVar()
             self.theme = Theme(root)
             saved = lambda key, default: self.settings.get(key, default)
@@ -608,6 +623,9 @@ if tk is not None:
                  tr('Kanäle als Umgebungsvariablen in den Trace exportieren…')),
                 ('record', draw_record_icon, self.start_recording, tr('Aufzeichnung starten')),
                 ('stop', draw_stop_square_icon, self.stop_recording, tr('Aufzeichnung beenden')),
+                ('trigger', draw_trigger_icon, self.open_trigger,
+                 tr('Trigger: Aufzeichnung starten, wenn ein CAN-Signal oder eine Umgebungsvariable eine Bedingung '
+                    'erfüllt…')),
                 ('zoom_in', draw_zoom_icon(True), lambda: self.zoom(0.5), tr('Hineinzoomen')),
                 ('zoom_out', draw_zoom_icon(False), lambda: self.zoom(2.0), tr('Herauszoomen')),
                 ('fit', draw_fit_icon, self.fit, tr('Alles anzeigen')),
@@ -616,7 +634,8 @@ if tk is not None:
             )
             self.buttons = {}
             for key, draw, command, tip in buttons:
-                active = (lambda: self.show_cursors) if key == 'cursor' else None
+                active = (lambda: self.show_cursors) if key == 'cursor' else \
+                    (lambda: self.trigger is not None) if key == 'trigger' else None
                 button = theme.icon_button(bar, draw, command, tip, active=active)
                 button.pack(side=tk.LEFT, padx=(8 if key in ('open', 'zoom_in', 'cursor') else 2, 2), pady=3)
                 self.buttons[key] = button
@@ -885,7 +904,7 @@ if tk is not None:
             idle = not recording and not self.busy
             for key, enabled in (('open', idle), ('save', idle and self.capture is not None),
                                  ('export', idle and self.capture is not None),
-                                 ('record', idle), ('stop', recording and not self.busy),
+                                 ('record', idle), ('stop', recording and not self.busy), ('trigger', idle),
                                  ('zoom_in', self.capture is not None), ('zoom_out', self.capture is not None),
                                  ('fit', self.capture is not None), ('cursor', self.capture is not None)):
                 self.buttons[key].state(['!disabled' if enabled else 'disabled'])
@@ -896,6 +915,67 @@ if tk is not None:
             self.threshold_box.configure(state='readonly' if idle else 'disabled')
             if not idle:
                 self._close_channels()
+
+        # ------------------------------------------------------------ trigger (CAN_LogicTrigger)
+
+        def set_database(self, database):
+            """Database of the configuration (set by the analyzer): signals for the trigger."""
+            self.database = database
+            if self.trigger is not None:
+                try:
+                    self.trigger = Trigger(self.trigger_setting, database)
+                except ValueError as error:
+                    self._set_trigger(None)
+                    set_text(self.status, 'Trigger ausgeschaltet: %s', str(error))
+
+        def open_trigger(self):
+            if self.trigger_dialog is not None and self.trigger_dialog.window.winfo_exists():
+                self.trigger_dialog.window.lift()
+                return
+            self.trigger_dialog = TriggerDialog(self.root, self.database, self.trigger_setting,
+                                                self.trigger is not None, self.arm_trigger,
+                                                lambda: self._set_trigger(None))
+
+        def arm_trigger(self, setting):
+            self.trigger_setting = dict(setting)
+            try:
+                trigger = Trigger(setting, self.database)
+            except ValueError as error:
+                set_text(self.status, 'Trigger ausgeschaltet: %s', str(error))
+                self._set_trigger(None)
+                return
+            self._set_trigger(trigger)
+
+        def _set_trigger(self, trigger):
+            self.trigger = trigger
+            self.buttons['trigger'].event_generate('<<IconRefresh>>')
+            if trigger is not None:
+                set_text(self.status, 'Warte auf Trigger: %s', trigger.description())
+            elif self.recording is None and not self.busy:
+                set_text(self.status, 'Trigger aus')
+
+        def live_frames(self, messages, reset=False):
+            """CAN messages of the live recording (python-can, from the analyzer)."""
+            if self.trigger is not None:
+                hit = self.trigger.check_frames(messages)
+                if hit:
+                    self._fire(hit)
+
+        def live_environment(self, samples):
+            """Live values of environment variables {name: text} (BLE Monitor, TRACE32)."""
+            if self.trigger is not None:
+                hit = self.trigger.check_environment(samples)
+                if hit:
+                    self._fire(hit)
+
+        def _fire(self, hit):
+            """The condition is met for the first time: start the recording (once, the trigger is off then)."""
+            self._set_trigger(None)
+            if self.recording is not None or self.busy:
+                return
+            self.start_recording()
+            if self.busy:
+                set_text(self.status, 'Getriggert (%s): Aufzeichnung wird gestartet …', hit)
 
         # ------------------------------------------------------------ rates
 
@@ -1864,6 +1944,7 @@ if tk is not None:
                         'data_bitrate': self.data_bitrate.get(), 'sample_rate': self.sample_rate.get(),
                         'device': self.device.get(), 'port': self.port.get(), 'input': self.input.get(),
                         'threshold': self.threshold.get(), 'cursors': self.show_cursors,
+                        'trigger': dict(self.trigger_setting),
                         'export_min_change': self.settings.get('export_min_change', '0.05')}
             for kind, (channel_key, label_key) in SETTING_KEYS.items():
                 analog, digital = CHANNEL_GROUPS[kind]
@@ -1876,6 +1957,8 @@ if tk is not None:
             self.job += 1  # stops a running decoder
             if self.export_dialog is not None:
                 self.export_dialog.close()
+            if self.trigger_dialog is not None and self.trigger_dialog.window.winfo_exists():
+                self.trigger_dialog.close()
             if self.recording is not None and not self.busy:
                 threading.Thread(target=self._stop_work, args=(self.recording,), daemon=True).start()
             for job in (self.poll_job, self.decode_job, self.timer_job, self.label_job):

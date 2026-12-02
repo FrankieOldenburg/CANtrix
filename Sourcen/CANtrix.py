@@ -1270,7 +1270,7 @@ if tk is not None:
                 if is_panel_key(key):
                     app.channel = self.channel  # set_sources rebuilds
                     app.set_sources(fresh)
-                elif 'database' in fresh and hasattr(app, 'set_database'):  # not Logic Analyzer and BLE Monitor
+                elif 'database' in fresh and hasattr(app, 'set_database'):  # not BLE Monitor
                     app.set_database(self.database)
             if 'trace' in fresh and not self._panel_apps():
                 self._local_moment = self._local_range()[0]
@@ -1333,6 +1333,7 @@ if tk is not None:
                     app = LogicApp(window, settings=settings, connection=self.recorder_connection())
                     app.get_bus = self._usbtingo_bus
                     app.on_export = self._logic_exported
+                    app.set_database(self.database)  # signals for the trigger
                     app.config_name = lambda: config_name(self.config_path)
                 elif key == 'ble':
                     from CAN_BLEMonitor import BLEMonitorApp
@@ -1810,6 +1811,8 @@ if tk is not None:
             """Messages received by the Trace Recorder: the Panel Viewer can show them live."""
             for panel in self._panel_apps():
                 panel.live_frames(messages, reset)
+            if 'logic' in self.windows:  # trigger of the Logic Analyzer
+                self.windows['logic'][1].live_frames(messages, reset)
 
         def _recording_changed(self, running):
             """The recording of the Trace Viewer started or stopped: buttons and live plugins follow."""
@@ -1837,6 +1840,8 @@ if tk is not None:
         def _live_environment(self, samples):
             for panel in self._panel_apps():
                 panel.live_environment(samples)
+            if 'logic' in self.windows:  # trigger of the Logic Analyzer
+                self.windows['logic'][1].live_environment(samples)
 
         def _window_closed(self, key):
             """A child window is gone: the time controls and Start/Stop follow."""

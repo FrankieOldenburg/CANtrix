@@ -730,6 +730,32 @@ EN = {
     'Bemerkungen': 'Remarks',
     'Bemerkung bearbeiten…': 'Edit remark…',
     'Bemerkung löschen': 'Delete remark',
+    'Trigger': 'Trigger',
+    'Trigger: Aufzeichnung starten, wenn ein CAN-Signal oder eine Umgebungsvariable eine Bedingung erfüllt…':
+        'Trigger: start the recording when a CAN signal or an environment variable meets a condition…',
+    'Trigger aus': 'Trigger off',
+    'Trigger ausgeschaltet: %s': 'Trigger switched off: %s',
+    'Warte auf Trigger: %s': 'Waiting for trigger: %s',
+    'Getriggert (%s): Aufzeichnung wird gestartet …': 'Triggered (%s): starting the recording …',
+    'Scharf schalten': 'Arm',
+    'Auslöser:': 'Trigger source:',
+    'Bedingung:': 'Condition:',
+    'Suchen:': 'Search:',
+    'Signal oder Umgebungsvariable': 'Signal or environment variable',
+    '(keine Auswahl)': '(nothing selected)',
+    'Keine Datenbasis geladen.': 'No database loaded.',
+    'Ausgewertet werden die Live-Daten (Datenquelle Live mit laufender Aufzeichnung, BLE Monitor, TRACE32). Ist '
+    'die Bedingung zum ersten Mal erfüllt, startet die Aufzeichnung des Logic Analyzers.':
+        'The live data is evaluated (data source Live with a running recording, BLE Monitor, TRACE32). When the '
+        'condition is met for the first time, the Logic Analyzer starts recording.',
+    'Bitte ein Signal oder eine Umgebungsvariable wählen.': 'Please choose a signal or an environment variable.',
+    'Bitte einen Wert angeben.': 'Please enter a value.',
+    'Ungültige Bedingung.': 'Invalid condition.',
+    'Das Signal "%s" ist nicht in der Datenbasis.': 'The signal "%s" is not in the database.',
+    'Die Nachricht "%s" hat keine gültige ID.': 'The message "%s" has no valid ID.',
+    'Das Signal "%s" hat kein gültiges Bitlayout.': 'The signal "%s" has no valid bit layout.',
+    '"%s" ist weder eine Zahl noch ein Wert der Wertetabelle.': '"%s" is neither a number nor a value of the value table.',
+    'Mit < und > lassen sich nur Zahlen vergleichen.': 'Only numbers can be compared with < and >.',
     'Bemerkung gespeichert: %s': 'Remark saved: %s',
     'Bemerkungen nicht gespeichert: %s': 'Remarks not saved: %s',
     'Bemerkung geändert, sie wird mit „Speichern unter…“ gespeichert.':
