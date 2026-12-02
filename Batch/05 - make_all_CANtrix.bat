@@ -44,8 +44,8 @@ rem In einer virtuellen Umgebung geht --user nicht.
 set "USERFLAG=--user"
 %PYTHON% -c "import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)" && set "USERFLAG="
 
-echo PyInstaller, TRACE32-RCL, pyserial und bleak werden installiert bzw. aktualisiert ...
-%PYTHON% -m pip install %USERFLAG% --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak
+echo PyInstaller, TRACE32-RCL, pyserial, bleak, pyvisa und Pillow werden installiert bzw. aktualisiert ...
+%PYTHON% -m pip install %USERFLAG% --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow
 if errorlevel 1 (
     echo.
     echo Die Installation der Build-Abhaengigkeiten ist fehlgeschlagen.
@@ -69,6 +69,13 @@ if errorlevel 1 (
     echo bleak ist nicht installiert: Der BLE Monitor funktioniert in der exe nicht.
 ) else (
     call set "EXTRA=%%EXTRA%% --collect-all bleak --collect-all winrt"
+)
+rem pyvisa (fuer das Oszilloskop) ebenfalls nur, wenn es installiert ist; die Backends laedt es dynamisch.
+%PYTHON% -c "import pyvisa, pyvisa_py" >nul 2>nul
+if errorlevel 1 (
+    echo pyvisa ist nicht installiert: Das Oszilloskop funktioniert in der exe nur im Demo-Modus.
+) else (
+    call set "EXTRA=%%EXTRA%% --collect-all pyvisa --collect-all pyvisa_py"
 )
 echo.
 

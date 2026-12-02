@@ -8,6 +8,8 @@ rem   python-can-usbtingo     python-can plugin for the USBtingo adapter (record
 rem   lauterbach-trace32-rcl  remote API of Lauterbach TRACE32 (reading variables in the Trace Viewer)
 rem   pyserial                serial port access: sigrok-pico (Logic Analyzer), OBDLink / ELM327 adapters
 rem   bleak                   Bluetooth Low Energy library (BLE Monitor)
+rem   pyvisa, pyvisa-py       VISA access to oscilloscopes over LAN/USB (Oszilloskop window)
+rem   Pillow                  smooth scaling of the oscilloscope screen image (optional)
 rem Only python-can is required; without one of the other packages only its function is missing.
 
 setlocal
@@ -73,6 +75,14 @@ echo Installing bleak ^(BLE Monitor^) ...
 %PYTHON% -m pip install --user --upgrade bleak
 if errorlevel 1 (
     echo Note: bleak could not be installed. Only needed for the BLE Monitor.
+)
+echo.
+
+rem pyvisa, pyvisa-py and Pillow: access to oscilloscopes (Oszilloskop window).
+echo Installing pyvisa, pyvisa-py and Pillow ^(Oszilloskop^) ...
+%PYTHON% -m pip install --user --upgrade pyvisa pyvisa-py Pillow
+if errorlevel 1 (
+    echo Note: pyvisa could not be installed. Only needed for the Oszilloskop window.
 )
 echo.
 

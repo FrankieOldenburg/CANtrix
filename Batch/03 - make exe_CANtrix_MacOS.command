@@ -29,8 +29,8 @@ if python3 -c "import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)";
     USER_FLAG=""
 fi
 
-echo "PyInstaller, TRACE32-RCL, pyserial und bleak werden installiert bzw. aktualisiert ..."
-if ! python3 -m pip install $USER_FLAG --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak; then
+echo "PyInstaller, TRACE32-RCL, pyserial, bleak, pyvisa und Pillow werden installiert bzw. aktualisiert ..."
+if ! python3 -m pip install $USER_FLAG --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow; then
     echo
     echo "Die Installation der Build-Abhängigkeiten ist fehlgeschlagen."
     pause_and_exit 1
@@ -51,6 +51,12 @@ if python3 -c "import bleak" >/dev/null 2>&1; then
     EXTRA+=(--collect-all bleak)
 else
     echo "bleak ist nicht installiert: Der BLE Monitor funktioniert in der App nicht."
+fi
+# pyvisa (für das Oszilloskop) ebenfalls nur, wenn es installiert ist; die Backends lädt es dynamisch.
+if python3 -c "import pyvisa, pyvisa_py" >/dev/null 2>&1; then
+    EXTRA+=(--collect-all pyvisa --collect-all pyvisa_py)
+else
+    echo "pyvisa ist nicht installiert: Das Oszilloskop funktioniert in der App nur im Demo-Modus."
 fi
 echo
 

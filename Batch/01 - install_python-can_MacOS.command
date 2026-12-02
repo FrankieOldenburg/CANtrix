@@ -9,6 +9,8 @@
 #   lauterbach-trace32-rcl  remote API of Lauterbach TRACE32 (reading variables in the Trace Viewer)
 #   pyserial                serial port access: sigrok-pico (Logic Analyzer), OBDLink / ELM327 adapters
 #   bleak                   Bluetooth Low Energy library (BLE Monitor)
+#   pyvisa, pyvisa-py       VISA access to oscilloscopes over LAN/USB (Oszilloskop window)
+#   Pillow                  smooth scaling of the oscilloscope screen image (optional)
 # Installed with Homebrew:
 #   libusb                  USB access library needed by the USBtingo
 # Only python-can is required; without one of the others only its function is missing.
@@ -64,6 +66,13 @@ echo
 echo "Installing bleak (BLE Monitor) ..."
 if ! python3 -m pip install --user --upgrade bleak; then
     echo "Note: bleak could not be installed. Only needed for the BLE Monitor."
+fi
+echo
+
+# pyvisa, pyvisa-py and Pillow: access to oscilloscopes (Oszilloskop window).
+echo "Installing pyvisa, pyvisa-py and Pillow (Oszilloskop) ..."
+if ! python3 -m pip install --user --upgrade pyvisa pyvisa-py Pillow; then
+    echo "Note: pyvisa could not be installed. Only needed for the Oszilloskop window (the demo mode works without)."
 fi
 echo
 

@@ -28,6 +28,7 @@ Depending on the CAN device (chosen under "Settings > CAN Trace Recorder > Inter
 - **OBDLink MX+ / ELM327:** `pyserial` and a serial port for the adapter.
 - **sigrok-pico (Logic Analyzer):** `pyserial` and a Raspberry Pi Pico with the firmware sigrok-pico, see chapter "Logic Analyzer".
 - **TRACE32 (variables in the Trace Viewer):** the package `lauterbach-trace32-rcl` (`pip3 install --user lauterbach-trace32-rcl`), see chapter "TRACE32 variables".
+- **Oscilloscope:** the packages `pyvisa` and `pyvisa-py` (`pip3 install --user pyvisa pyvisa-py`), for USB also a VISA installation (e.g. Keysight IO Libraries or NI-VISA); `Pillow` scales the device image smoothly (optional). See chapter "Oscilloscope".
 
 ```bash
 pip3 install --user python-can-usbtingo
@@ -36,7 +37,7 @@ brew install libusb   # macOS only
 
 If `brew` is not in the PATH (Apple Silicon), `/opt/homebrew/bin/brew install libusb` works. Without libusb, "Test connection" reports "cannot find a suitable libusb-1.0".
 
-The setup scripts install `python-can` and the optional packages `python-can-usbtingo`, `pyserial`, `lauterbach-trace32-rcl`, and `bleak` (BLE Monitor).
+The setup scripts install `python-can` and the optional packages `python-can-usbtingo`, `pyserial`, `lauterbach-trace32-rcl`, `bleak` (BLE Monitor) as well as `pyvisa`, `pyvisa-py`, and `Pillow` (Oscilloscope).
 
 Alternatively by double-click:
 
@@ -76,7 +77,7 @@ The icons below "CANtrix" in the header:
 
 - The first three create a new configuration, load a configuration and save it (without a loaded configuration you are asked for a file name).
 - The next three open the windows "Databases" and "CAN traces" and a panel.
-- The icons to their right open Database Editor, Trace Viewer (table), Graph Viewer (graph), Panel Viewer, Generator, Logic Analyzer, and BLE Monitor.
+- The icons to their right open Database Editor, Trace Viewer (table), Graph Viewer (graph), Panel Viewer, Generator, Logic Analyzer, BLE Monitor, and Oscilloscope.
 - Next comes the Start/Stop toggle (at rest the triangle to start; while recording or playing the highlighted square to stop) and the data source toggle: it shows the active source, Trace (page) or Live (radio waves, highlighted); next to it "Offline" (Trace) or "Online" (Live) is shown; a click switches to the other one. An icon that cannot be used stays grey.
 - On the right are the time slider, time, speed and the checkbox "Follow the Trace Viewer cursor".
 
@@ -308,6 +309,19 @@ A Raspberry Pi Pico with the firmware sigrok-pico (github.com/pico-coder/sigrok-
 - **Online:** starting a scan switches CANtrix to the data source "Live" (online). It stays there when the scan ends.
 - **Live values:** while scanning, the variables receive the values of the packets (independent of the filters; the count starts when the list is cleared). With the data source "Live" they are shown by the Panel Viewer and the Trace Viewer (table with the check mark for environment variables, graph; value changes only). The signal selection of the graph offers all environment variables of the databases there, also before their first value. Start is not needed; it clears the recording as usual.
 - **macOS:** a device UUID is shown instead of the MAC address. On the first scan Bluetooth has to be allowed (System Settings > Privacy & Security > Bluetooth).
+
+### Oscilloscope
+
+"View > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. Supported are the Keysight DSOX4024A and the Rohde & Schwarz RTB2004 (the model is recognized from `*IDN?` when connecting). This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The RTB2004 has not been tested with real hardware yet.
+
+- **Connect:** enter an IP address or a complete VISA address (e.g. `TCPIP0::192.168.1.100::inst0::INSTR` or `USB0::…::INSTR`), choose the backend and click "Connect". `@ivi` uses an installed VISA (Keysight IO Libraries, NI-VISA; recommended for USB), `@py` works for LAN without a vendor VISA. "Search devices" lists the VISA devices found and enters the first one (USB preferred). For USB on the RTB2004 set the USB mode **USB TMC** on the device. "Timeout (s)" applies to every query (1–120 s); after a transfer error the connection is closed.
+- **Demo mode:** "Start demo" with the model next to it shows the window without a device and without VISA (synthetic four-channel image, simulated settings and measurements).
+- **Screen:** "Refresh image" fetches the current device image, "Auto image" repeats this every 1, 2, 5 or 10 seconds (single images, no video). Below it one knob per channel: dragging, a click on − / + or the arrow keys change the prepared V/div value, "Apply" sends it. A click on the channel title opens the settings of the channel. A new window is large enough for the whole image; a double-click on the image fits the window size to the image again (e.g. after making it smaller or with a device with another image size).
+- **Device:** "▶ Run", "■ Stop", "Single" and "Auto Scale" act directly on the device; they do not show the acquisition state.
+- **Settings:** choose a group (Horizontal, Trigger, Edge trigger, Channel 1–4 and on the DSOX4024A also Pulse width trigger, Acquisition, Display, Cursor, Math, WaveGen, Voltmeter), "Read from device", change values and "Apply". Only changed fields of the chosen group are sent, then read back. Numbers may have SI prefixes (`500m`, `20 us`, `1.5 MHz`). "Trigger" and "Edge" open the group and read it right away. "Save configuration…/Load configuration…" keeps the complete device setup as `.oszsetup` (DSOX4024A only).
+- **Measurements** (DSOX4024A only): frequency, period, peak–peak, minimum and maximum of the chosen channel; also "Trigger level to 50 %" and "Clear persistence".
+- **SCPI:** sends one command per call (no semicolon); queries with `?` show the answer, binary IEEE blocks can be saved to a file.
+- **Save:** "Save PNG + TXT" writes the screen image and a text file with the device identity, time base, trigger, the basic settings of the four channels and the binary setup block (Base64) to the storage location (default `~/Pictures/Oszilloscope`) in the subfolder `Screenshots_<date>`.
 
 ### Appearance and language
 

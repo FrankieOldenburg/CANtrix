@@ -52,6 +52,13 @@ if errorlevel 1 (
     call set "EXTRA=%%EXTRA%% --collect-all bleak --collect-all winrt"
 )
 
+%PYTHON% -c "import pyvisa, pyvisa_py" >nul 2>nul
+if errorlevel 1 (
+    echo pyvisa ist nicht installiert: Das Oszilloskop funktioniert in der exe nur im Demo-Modus.
+) else (
+    call set "EXTRA=%%EXTRA%% --collect-all pyvisa --collect-all pyvisa_py"
+)
+
 %PYTHON% -c "import lauterbach.trace32.rcl" >nul 2>nul
 if errorlevel 1 (
     echo TRACE32-RCL ist nicht installiert: TRACE32-Funktionen fehlen in der exe.

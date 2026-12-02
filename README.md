@@ -28,6 +28,7 @@ Je nach CAN-Gerät (Auswahl unter "Einstellungen > CAN Trace Recorder > Schnitts
 - **OBDLink MX+ / ELM327:** `pyserial` und ein serieller Port des Adapters.
 - **sigrok-pico (Logic Analyzer):** `pyserial` und ein Raspberry Pi Pico mit der Firmware sigrok-pico, siehe Kapitel „Logic Analyzer“.
 - **TRACE32 (Variablen im Trace Viewer):** das Paket `lauterbach-trace32-rcl` (`pip3 install --user lauterbach-trace32-rcl`), siehe Kapitel „TRACE32-Variablen“.
+- **Oszilloskop:** die Pakete `pyvisa` und `pyvisa-py` (`pip3 install --user pyvisa pyvisa-py`), für USB zusätzlich eine VISA-Installation (z. B. Keysight IO Libraries oder NI-VISA); `Pillow` skaliert das Gerätebild stufenlos (optional). Siehe Kapitel „Oszilloskop“.
 
 ```bash
 pip3 install --user python-can-usbtingo
@@ -36,7 +37,7 @@ brew install libusb   # nur macOS
 
 Ist `brew` nicht im PATH (Apple Silicon), funktioniert `/opt/homebrew/bin/brew install libusb`. Ohne libusb meldet "Verbindung testen" "cannot find a suitable libusb-1.0".
 
-Die Installationsskripte installieren `python-can` sowie die optionalen Pakete `python-can-usbtingo`, `pyserial`, `lauterbach-trace32-rcl` und `bleak` (BLE Monitor).
+Die Installationsskripte installieren `python-can` sowie die optionalen Pakete `python-can-usbtingo`, `pyserial`, `lauterbach-trace32-rcl`, `bleak` (BLE Monitor) sowie `pyvisa`, `pyvisa-py` und `Pillow` (Oszilloskop).
 
 Alternativ per Doppelklick:
 
@@ -76,7 +77,7 @@ Die Symbole unter "CANtrix" in der Kopfleiste:
 
 - Die ersten drei erstellen eine neue Konfiguration, laden eine Konfiguration und speichern sie (ohne geladene Konfiguration wird nach dem Dateinamen gefragt).
 - Die nächsten drei öffnen die Fenster "Datenbasen" und "CAN-Traces" und ein Panel.
-- Die Symbole rechts davon öffnen Database Editor, Trace Viewer (Tabelle), Graph Viewer (Grafik), Panel Viewer, Generator, Logic Analyzer und BLE Monitor.
+- Die Symbole rechts davon öffnen Database Editor, Trace Viewer (Tabelle), Graph Viewer (Grafik), Panel Viewer, Generator, Logic Analyzer, BLE Monitor und Oszilloskop.
 - Danach folgt der Umschalter Start/Stop (im Ruhezustand das Dreieck zum Starten, während der Aufzeichnung bzw. des Abspielens hervorgehoben das Quadrat zum Beenden) sowie der Umschalter für die Datenquelle: er zeigt die aktive Quelle, Trace (Seite) oder Live (Funkwellen, hervorgehoben), daneben steht "Offline" (Trace) bzw. "Online" (Live); ein Klick wechselt zur anderen. Ein nicht bedienbares Symbol bleibt grau.
 - Rechts stehen Zeitschieber, Zeit, Tempo und der Haken "Cursor des Trace Viewers folgen".
 
@@ -310,6 +311,19 @@ Ein Raspberry Pi Pico mit der Firmware sigrok-pico (github.com/pico-coder/sigrok
 - **Online:** mit dem Start eines Scans wechselt CANtrix in die Datenquelle "Live" (Online). Beim Ende des Scans bleibt sie so.
 - **Live-Werte:** während des Scans bekommen die Variablen die Werte der empfangenen Pakete (unabhängig von den Filtern; "Anzahl" zählt seit dem letzten Leeren der Liste). In der Datenquelle "Live" zeigen sie der Panel Viewer und der Trace Viewer (Tabelle mit Haken "Umgebungsvariablen", Grafik; nur Wertänderungen). Die Signalauswahl der Grafik bietet dort alle Umgebungsvariablen der Datenbasen an, auch vor dem ersten Wert. Start ist dafür nicht nötig; ein Start leert die Aufzeichnung wie gewohnt.
 - **macOS:** Statt der MAC-Adresse erscheint eine Geräte-UUID. Beim ersten Scan muss Bluetooth erlaubt werden (Systemeinstellungen > Datenschutz & Sicherheit > Bluetooth).
+
+### Oszilloskop
+
+"Ansicht > Oszilloskop" steuert ein Oszilloskop per LAN oder USB über VISA: Bildschirmbild abrufen und speichern, Erfassung starten und anhalten, Einstellungen lesen und ändern, Messwerte abfragen und einzelne SCPI-Befehle senden. Unterstützt werden Keysight DSOX4024A und Rohde & Schwarz RTB2004 (das Modell wird beim Verbinden über `*IDN?` erkannt). Dazu muss `pyvisa` installiert sein (Kapitel „Installation“); eine CAN-Schnittstelle ist nicht nötig. Das RTB2004 wurde noch nicht an echter Hardware geprüft.
+
+- **Verbinden:** IP-Adresse oder vollständige VISA-Adresse (z. B. `TCPIP0::192.168.1.100::inst0::INSTR` oder `USB0::…::INSTR`) eingeben, Backend wählen und "Verbinden" klicken. `@ivi` nutzt eine installierte VISA (Keysight IO Libraries, NI-VISA; für USB empfohlen), `@py` kommt für LAN ohne Hersteller-VISA aus. "Suchen" listet die gefundenen VISA-Geräte und trägt das erste (USB bevorzugt) ein. Beim RTB2004 für USB am Gerät den USB-Modus **USB TMC** wählen. "Timeout (s)" gilt für jede Abfrage (1–120 s); nach einem Übertragungsfehler wird die Verbindung getrennt.
+- **Demo-Modus:** "Demo starten" mit dem Modell daneben zeigt die Oberfläche ohne Gerät und ohne VISA (synthetisches Vierkanal-Bild, simulierte Einstellungen und Messwerte).
+- **Bildschirm:** "Bild aktualisieren" holt das aktuelle Gerätebild, "Auto-Bild" wiederholt das alle 1, 2, 5 oder 10 Sekunden (einzelne Bilder, kein Video). Darunter je Kanal ein Drehregler: Ziehen, Klick auf − / + oder die Pfeiltasten ändern den vorbereiteten V/div-Wert, "Übernehmen" sendet ihn. Ein Klick auf die Kanalüberschrift öffnet die Einstellungen des Kanals. Ein neues Fenster ist so groß, dass das Bild ganz hineinpasst; ein Doppelklick ins Bild passt die Fenstergröße wieder an das Bild an (z. B. nach dem Verkleinern oder bei einem Gerät mit anderer Bildgröße).
+- **Gerät:** "▶ Run", "■ Stop", "Single" und "Auto Scale" wirken direkt am Gerät; sie zeigen den Erfassungszustand nicht an.
+- **Einstellungen:** Gruppe wählen (Horizontal, Trigger, Flankentrigger, Kanal 1–4 und beim DSOX4024A auch Pulsbreitentrigger, Erfassung, Anzeige, Cursor, Math, WaveGen, Voltmeter), "Vom Gerät lesen", Werte ändern und "Übernehmen". Gesendet werden nur geänderte Felder der gewählten Gruppe, danach werden sie zurückgelesen. Zahlen dürfen SI-Präfixe haben (`500m`, `20 us`, `1,5 MHz`). "Trigger" und "Flanke" öffnen die Gruppe und lesen sie gleich. "Konfiguration speichern…/laden…" sichert das vollständige Geräte-Setup als `.oszsetup` (nur DSOX4024A).
+- **Messungen** (nur DSOX4024A): Frequenz, Periode, Spitze–Spitze, Minimum und Maximum des gewählten Kanals; dazu "Triggerpegel auf 50 %" und "Nachleuchten löschen".
+- **SCPI:** sendet einen Befehl pro Aufruf (ohne Semikolon); Abfragen mit `?` zeigen die Antwort, binäre IEEE-Blöcke lassen sich in eine Datei speichern.
+- **Speichern:** "PNG + TXT speichern" legt im Speicherort (Standard `~/Pictures/Oszilloscope`) im Unterordner `Screenshots_<Datum>` das Bildschirmbild und eine Textdatei mit Gerätekennung, Zeitbasis, Trigger, den Grundeinstellungen der vier Kanäle und dem binären Setup-Block (Base64) ab.
 
 ### Darstellung und Sprache
 

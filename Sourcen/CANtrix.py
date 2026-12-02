@@ -14,6 +14,7 @@ import argparse
 import collections
 import copy
 import json
+import math
 import os
 import re
 import queue
@@ -66,7 +67,7 @@ FILE_KINDS = ('database', 'trace', 'panel')  # files of a configuration
 SOURCES = (('trace', 'Trace'), ('live', 'Live'))  # Datenquelle der Viewer
 WINDOW_TITLES = {'database_viewer': 'Database Editor', 'trace_viewer': 'Trace Viewer',
                  'graph_viewer': 'Graph Viewer', 'panel_viewer': 'Panel Viewer', 'generator': 'Generator',
-                 'logic': 'Logic Analyzer', 'ble': 'BLE Monitor'}  # Fenster, die gedockt werden können (Tab-Text)
+                 'logic': 'Logic Analyzer', 'ble': 'BLE Monitor', 'scope': 'Oszilloskop'}  # Fenster, die gedockt werden können (Tab-Text)
 
 # Unterfenster: Schlüssel in der Konfiguration, Menütext
 WINDOWS = (
@@ -77,6 +78,7 @@ WINDOWS = (
     ('generator', 'Generator'),
     ('logic', 'Logic Analyzer'),
     ('ble', 'BLE Monitor'),
+    ('scope', 'Oszilloskop'),
 )
 VIEWER_KEYS = ('trace_viewer', 'graph_viewer')  # the two windows of the shared trace viewer engine
 
@@ -110,7 +112,7 @@ def config_windows(config):
 
 
 def window_title(key):
-    return 'Panel Viewer' if is_panel_key(key) else WINDOW_TITLES[key]
+    return 'Panel Viewer' if is_panel_key(key) else tr(WINDOW_TITLES[key])
 
 
 def config_panels(config):
@@ -237,6 +239,16 @@ def draw_logic_icon(canvas, color):
 def draw_ble_icon(canvas, color):
     """Bluetooth rune: BLE Monitor."""
     canvas.create_line(10, 11, 20, 19.5, 15, 23.5, 15, 6.5, 20, 10.5, 10, 19, **icon_line(icon_hue(5), 1.5))
+
+
+def draw_scope_icon(canvas, color):
+    """Screen with a sine wave: Oszilloskop."""
+    canvas.create_rectangle(6, 7, 24, 20, outline=C.MUTED, width=1.5, tags=('icon',))
+    canvas.create_line(11, 23.5, 19, 23.5, **icon_line(C.MUTED))
+    points = []
+    for step in range(15):
+        points.extend((8 + step, 13.5 - 4 * math.sin(step / 14.0 * 2 * math.pi)))
+    canvas.create_line(*points, smooth=True, **icon_line(icon_hue(4), 2))
 
 
 def draw_graph_icon(canvas, color):
@@ -447,7 +459,7 @@ if tk is not None:
             window_menu.add_command(label=tr('Hauptfenster'), command=self.show_main_window)
             window_menu.add_separator()
             for key, title in WINDOWS:
-                window_menu.add_command(label=title, command=lambda key=key: self.show_window(key))
+                window_menu.add_command(label=tr(title), command=lambda key=key: self.show_window(key))
             window_menu.add_separator()
             source_menu = tk.Menu(window_menu, tearoff=False)
             for value, text in SOURCES:
@@ -577,7 +589,7 @@ if tk is not None:
 
         def _tray_items(self):
             items = [(tr('Hauptfenster'), self.show_main_window), None]
-            items.extend((title, lambda key=key: self._tray_window(key)) for key, title in WINDOWS)
+            items.extend((tr(title), lambda key=key: self._tray_window(key)) for key, title in WINDOWS)
             if self.plugins:
                 items.append(None)
                 items.extend((plugin['name'], lambda plugin=plugin: self._tray_plugin(plugin))
@@ -706,6 +718,7 @@ if tk is not None:
                     pane.set_geometry(0, 0, int(area_w * 0.5), int(area_h * 0.55))
                 else:
                     pane.set_geometry(40 + 30 * count, 24 + 24 * count, int(area_w * 0.7), int(area_h * 0.85))
+                pane.default_geometry = True  # no saved geometry: the window may choose a better size
             pane.tkraise()
             return pane
 
@@ -757,7 +770,7 @@ if tk is not None:
                                 else tr('Konfiguration speichern unter…'))
             icons = {'database_viewer': draw_database_icon, 'trace_viewer': draw_trace_icon, 'graph_viewer': draw_graph_icon,
                      'generator': draw_generator_icon, 'logic': draw_logic_icon, 'ble': draw_ble_icon,
-                     'panel_viewer': draw_panel_icon}
+                     'scope': draw_scope_icon, 'panel_viewer': draw_panel_icon}
             groups = (
                 ((draw_new_icon, self.new_config, lambda: tr('Neue Konfiguration (%s+N)') % label),
                  (draw_open_icon, self.load_config_dialog, lambda: tr('Konfiguration laden… (%s+L)') % label),
@@ -765,7 +778,8 @@ if tk is not None:
                 ((draw_open_database_icon, self.configure_databases, lambda: tr('Datenbasen… (%s+D)') % label),
                  (draw_open_trace_icon, self.configure_traces, lambda: tr('CAN-Traces… (%s+O)') % label),
                  (draw_open_panel_icon, self.open_panel, lambda: tr('Panel öffnen… (%s+P)') % label)),
-                tuple((icons[key], lambda key=key: self.show_window(key), title) for key, title in WINDOWS),
+                tuple((icons[key], lambda key=key: self.show_window(key), lambda title=title: tr(title))
+                      for key, title in WINDOWS),
             )
             for index, group in enumerate(groups):
                 if index:
@@ -1325,6 +1339,9 @@ if tk is not None:
                     app.on_variables = self.set_ble_variables
                     app.on_values = self._ble_samples
                     app.on_scan_started = self._ble_scan_started
+                elif key == 'scope':
+                    from CAN_Oscilloscope import OscilloscopeApp
+                    app = OscilloscopeApp(window, settings=settings)
                 elif key in VIEWER_KEYS:
                     from CAN_TraceViewer import TraceViewerApp
                     section = 'trace' if key == 'trace_viewer' else 'graph'
@@ -1369,6 +1386,8 @@ if tk is not None:
                 return
             if not docked:
                 self.attach_menu(window)
+            elif key == 'scope' and getattr(window.pane, 'default_geometry', False):
+                app.fit_window()  # a new pane: as large as the picture of the oscilloscope needs
             self.windows[key] = (window, app)
             if key in VIEWER_KEYS and new_engine:
                 app.engine.add_environment_samples(self.ble_pending)  # scanned before the window was opened
