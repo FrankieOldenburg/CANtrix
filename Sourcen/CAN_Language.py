@@ -721,7 +721,7 @@ EN = {
     'Lade Dateien…': 'Loading files…',
     'Vollbild': 'Full screen',
     'Geteilte Ansicht': 'Split view',
-    'Feste Position': 'Fixed position',
+    'Fixed-Position': 'Fixed-Position',
     'Doppelklick auf Nachricht: Signale · Doppelklick auf Signal oder Klick in Spalte „Grafik“: Grafik an/aus':
         'Double-click a message: signals · Double-click a signal or click in the “Graph” column: graph on/off',
     'Zeit [s]': 'Time [s]',

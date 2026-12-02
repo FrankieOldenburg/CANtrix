@@ -1100,7 +1100,7 @@ if tk is not None:
             self.trace_combo.bind('<<ComboboxSelected>>', lambda event: self.select_trace(
                 int(self.trace_choice.get()) - 1))
             # Fixed position = one row per message (overview), otherwise chronological.
-            ttk.Checkbutton(bar, style='Toolbutton', text=tr('Feste Position'), variable=self.mode, onvalue='overview',
+            ttk.Checkbutton(bar, style='Toolbutton', text=tr('Fixed-Position'), variable=self.mode, onvalue='overview',
                             offvalue='chronological', command=self.on_mode).pack(side=tk.RIGHT, padx=4, pady=2)
             ttk.Checkbutton(bar, style='Toolbutton', text=tr('Uhrzeit'), variable=self.absolute_time,
                             command=self.on_absolute_time).pack(side=tk.RIGHT, padx=(4, 8), pady=2)
