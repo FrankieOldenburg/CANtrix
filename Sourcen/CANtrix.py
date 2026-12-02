@@ -1345,6 +1345,7 @@ if tk is not None:
                 elif key == 'scope':
                     from CAN_Oscilloscope import OscilloscopeApp
                     app = OscilloscopeApp(window, settings=settings)
+                    app.set_database(self.database)  # signals for the trigger
                 elif key in VIEWER_KEYS:
                     from CAN_TraceViewer import TraceViewerApp
                     section = 'trace' if key == 'trace_viewer' else 'graph'
@@ -1811,8 +1812,9 @@ if tk is not None:
             """Messages received by the Trace Recorder: the Panel Viewer can show them live."""
             for panel in self._panel_apps():
                 panel.live_frames(messages, reset)
-            if 'logic' in self.windows:  # trigger of the Logic Analyzer
-                self.windows['logic'][1].live_frames(messages, reset)
+            for key in ('logic', 'scope'):  # trigger of the Logic Analyzer and the oscilloscope
+                if key in self.windows:
+                    self.windows[key][1].live_frames(messages, reset)
 
         def _recording_changed(self, running):
             """The recording of the Trace Viewer started or stopped: buttons and live plugins follow."""
@@ -1840,8 +1842,9 @@ if tk is not None:
         def _live_environment(self, samples):
             for panel in self._panel_apps():
                 panel.live_environment(samples)
-            if 'logic' in self.windows:  # trigger of the Logic Analyzer
-                self.windows['logic'][1].live_environment(samples)
+            for key in ('logic', 'scope'):  # trigger of the Logic Analyzer and the oscilloscope
+                if key in self.windows:
+                    self.windows[key][1].live_environment(samples)
 
         def _window_closed(self, key):
             """A child window is gone: the time controls and Start/Stop follow."""

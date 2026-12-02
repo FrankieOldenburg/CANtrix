@@ -23,6 +23,7 @@ except ImportError:
 
 from CAN_Common import C, Theme, apply_appearance, ask_save_path, initial_geometry, window_geometry
 from CAN_Language import EN, load_language, set_text, tr
+from CAN_LogicTrigger import Trigger, TriggerDialog
 from CAN_ScopeDevice import DemoOscilloscope, Oscilloscope
 from CAN_ScopeProfiles import DEMO_MODELS, PROFILES, parse_number
 
@@ -33,6 +34,10 @@ CHANNEL_HUES = (4, 2, 5, 6)  # C.SERIES_COLORS: yellow, green, cyan, pink like t
 MEASUREMENTS = (('Frequenz', 'FREQuency', 'Hz'), ('Periode', 'PERiod', 's'), ('Spitze–Spitze', 'VPP', 'V'),
                 ('Minimum', 'VMIN', 'V'), ('Maximum', 'VMAX', 'V'))
 POLL_MS = 70
+# actions of the trigger (CAN_LogicTrigger): key of Profile.actions, text in the dialog
+TRIGGER_ACTIONS = (('single', 'Single'), ('run', 'Run'), ('stop', 'Stop'), ('force', 'Trigger erzwingen'))
+TRIGGER_RETRY_MS = 20  # a device job is running: try the action again after this time
+TRIGGER_WAIT_MS = 5000  # at most this long
 SCREEN_SIZE = (1000, 560)  # picture area of a new window (size of the demo picture; devices send similar sizes)
 
 
@@ -179,6 +184,15 @@ if tk is not None:
             self.console_command = tk.StringVar(value='*IDN?')
             self.console_binary = tk.BooleanVar(value=False)
             self.channel_titles = []
+            # Trigger on a CAN signal or an environment variable (CAN_LogicTrigger): setting of the dialog, compiled
+            # Trigger while armed (None = off); the analyzer passes database and live data.
+            self.database = None
+            trigger = saved('trigger')
+            self.trigger_setting = dict(trigger) if isinstance(trigger, dict) else {}
+            self.trigger = None
+            self.trigger_dialog = None
+            self.trigger_text = tk.StringVar()
+            set_text(self.trigger_text, 'Trigger…')
             set_text(self.status, 'Bereit. IP-Adresse oder VISA-Ressource eingeben und verbinden.')
             set_text(self.identity, 'Keysight InfiniiVision 3000 T, 4000 X, 6000 X · R&S RTB2000, RTM3000, RTA4000')
             set_text(self.image_status, 'Noch kein Bildschirmbild abgerufen')
@@ -320,6 +334,12 @@ if tk is not None:
                                  ('Auto Scale', 'autoscale')):
                 self._button(run, text, lambda action=action: self.action(action)).pack(
                     side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+            # also without a connection: the trigger can wait for it
+            self.trigger_button = ttk.Button(run, textvariable=self.trigger_text, command=self.open_trigger)
+            self.trigger_button.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+            self.theme.bind_tooltip(self.trigger_button, lambda: tr(
+                'Trigger: Gerätebefehl ausführen, wenn ein CAN-Signal oder eine Umgebungsvariable eine Bedingung '
+                'erfüllt…'))
             notebook = self.notebook = ttk.Notebook(card)
             notebook.pack(fill=tk.BOTH, expand=True, padx=8, pady=(4, 8))
             self.tabs = []
@@ -787,6 +807,90 @@ if tk is not None:
             self.run_job(lambda: scope.action(command), 'Gerätebefehl wird gesendet …', lambda result: set_text(
                 self.status, '%s ausgeführt. Einstellungen bei Bedarf mit „Vom Gerät lesen“ aktualisieren.', result))
 
+        # ------------------------------------------------------------ trigger (CAN_LogicTrigger)
+
+        def set_database(self, database):
+            """Database of the configuration (set by the analyzer): signals for the trigger."""
+            self.database = database
+            if self.trigger is not None:
+                try:
+                    self.trigger = Trigger(self.trigger_setting, database)
+                except ValueError as error:
+                    self._set_trigger(None)
+                    set_text(self.status, 'Trigger ausgeschaltet: %s', str(error))
+
+        def _trigger_action(self):
+            action = self.trigger_setting.get('action')
+            return action if action in dict(TRIGGER_ACTIONS) else TRIGGER_ACTIONS[0][0]
+
+        def open_trigger(self):
+            if self.trigger_dialog is not None and self.trigger_dialog.window.winfo_exists():
+                self.trigger_dialog.window.lift()
+                return
+            self.trigger_dialog = TriggerDialog(
+                self.root, self.database, self.trigger_setting, self.trigger is not None, self.arm_trigger,
+                lambda: self._set_trigger(None),
+                hint=tr('Ausgewertet werden die Live-Daten (Datenquelle Live mit laufender Aufzeichnung, BLE Monitor, '
+                        'TRACE32). Ist die Bedingung zum ersten Mal erfüllt, führt das Oszilloskop die Aktion aus.'),
+                actions=[(key, tr(text)) for key, text in TRIGGER_ACTIONS])
+
+        def arm_trigger(self, setting):
+            self.trigger_setting = dict(setting)
+            try:
+                trigger = Trigger(setting, self.database)
+            except ValueError as error:
+                set_text(self.status, 'Trigger ausgeschaltet: %s', str(error))
+                self._set_trigger(None)
+                return
+            self._set_trigger(trigger)
+
+        def _set_trigger(self, trigger):
+            self.trigger = trigger
+            set_text(self.trigger_text, '⚡ Trigger' if trigger is not None else 'Trigger…')
+            self.trigger_button.configure(style='Accent.TButton' if trigger is not None else 'TButton')
+            if trigger is not None:
+                set_text(self.status, 'Warte auf Trigger: %s → %s', trigger.description(),
+                         lambda: tr(dict(TRIGGER_ACTIONS)[self._trigger_action()]))
+            else:
+                set_text(self.status, 'Trigger aus')
+
+        def live_frames(self, messages, reset=False):
+            """CAN messages of the live recording (python-can, from the analyzer)."""
+            if self.trigger is not None:
+                hit = self.trigger.check_frames(messages)
+                if hit:
+                    self._fire(hit)
+
+        def live_environment(self, samples):
+            """Live values of environment variables {name: text} (BLE Monitor, TRACE32)."""
+            if self.trigger is not None:
+                hit = self.trigger.check_environment(samples)
+                if hit:
+                    self._fire(hit)
+
+        def _fire(self, hit, waited=0):
+            """The condition is met for the first time: send the device command (once, the trigger is off then).
+            A running device job (e.g. "Auto-Bild") is waited for, at most TRIGGER_WAIT_MS."""
+            if waited == 0:
+                self._set_trigger(None)
+            if self.closing:
+                return
+            if self.scope.device is None:
+                set_text(self.status, 'Getriggert (%s), aber kein Oszilloskop verbunden.', hit)
+                return
+            if self.pending is not None:
+                if waited < TRIGGER_WAIT_MS:
+                    self.root.after(TRIGGER_RETRY_MS, lambda: self._fire(hit, waited + TRIGGER_RETRY_MS))
+                else:
+                    set_text(self.status, 'Getriggert (%s), das Oszilloskop war aber beschäftigt.', hit)
+                return
+            action = self._trigger_action()
+            command = self.scope.profile.actions[action]
+            scope = self.scope
+            self.run_job(lambda: scope.action(command), 'Gerätebefehl wird gesendet …',
+                         lambda result: set_text(self.status, 'Getriggert (%s): %s ausgeführt.', hit, result))
+            set_text(self.status, 'Getriggert (%s): Gerätebefehl wird gesendet …', hit)
+
         # ------------------------------------------------------------ screen
 
         def refresh_screen(self, quiet=False):
@@ -1008,7 +1112,8 @@ if tk is not None:
         def window_settings(self):
             settings = dict(geometry=window_geometry(self.root), address=self.address.get(),
                             backend=self.backend.get(), timeout=self.timeout.get(), directory=self.directory.get(),
-                            interval=self.interval.get(), demo_model=self.demo_model.get(), section=self.section)
+                            interval=self.interval.get(), demo_model=self.demo_model.get(), section=self.section,
+                            trigger=dict(self.trigger_setting))
             try:
                 settings['sash'] = int(self.paned.sashpos(0))
             except (tk.TclError, ValueError):
@@ -1017,6 +1122,8 @@ if tk is not None:
 
         def close(self):
             self.closing = True
+            if self.trigger_dialog is not None and self.trigger_dialog.window.winfo_exists():
+                self.trigger_dialog.close()
             self.live.set(False)
             for job in (self.poll_job, self.live_job, self.resize_job):
                 if job is not None:

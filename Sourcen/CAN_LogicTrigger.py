@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Trigger des Logic Analyzers: ein CAN-Signal oder eine Umgebungsvariable mit Bedingung startet die Aufzeichnung.
+"""Trigger für Logic Analyzer und Oszilloskop: ein CAN-Signal oder eine Umgebungsvariable mit Bedingung startet
+die Aufzeichnung (Logic Analyzer) bzw. führt einen Gerätebefehl aus (Oszilloskop: Single, Run, Stop, Force).
 
-Einstellung (in den Fenstereinstellungen des Logic Analyzers als 'trigger'):
-    {'target': 'sig:<Nachricht>/<Signal>' oder 'ev:<Name>', 'condition': '==' | '!=' | '<' | '>', 'value': Text}
+Einstellung (in den Fenstereinstellungen des Fensters als 'trigger'):
+    {'target': 'sig:<Nachricht>/<Signal>' oder 'ev:<Name>', 'condition': '==' | '!=' | '<' | '>', 'value': Text,
+     'action': Schlüssel der Aktion (nur Oszilloskop)}
 Der Wert ist eine Zahl (Dezimalkomma erlaubt) oder ein Text der Wertetabelle des Signals bzw. der Variablen.
 Bei Signalen wird mit dem physikalischen Wert verglichen, bei einem Text der Wertetabelle mit dem Rohwert.
 Umgebungsvariablen mit nicht numerischem Wert (z. B. Gerätenamen) können nur mit == und != verglichen werden.
@@ -196,9 +198,10 @@ if tk is not None:
 
     class TriggerDialog(object):
         """Choice of signal or environment variable, condition and value. on_arm(setting) arms the trigger,
-        on_disarm() switches it off."""
+        on_disarm() switches it off. hint: text about what the trigger does. actions: optional
+        [(key, text)] for a choice of the action (setting 'action', e.g. the device command of the oscilloscope)."""
 
-        def __init__(self, parent, database, setting, armed, on_arm, on_disarm):
+        def __init__(self, parent, database, setting, armed, on_arm, on_disarm, hint=None, actions=None):
             self.database = database
             self.on_arm, self.on_disarm = on_arm, on_disarm
             setting = setting or {}
@@ -216,6 +219,10 @@ if tk is not None:
                                           else '==')
             self.value = tk.StringVar(value=str(setting.get('value') or ''))
             self.search = tk.StringVar()
+            self.actions = list(actions or ())
+            keys = [key for key, _ in self.actions]
+            chosen = setting.get('action') if setting.get('action') in keys else (keys[0] if keys else None)
+            self.action = tk.StringVar(value=dict(self.actions).get(chosen, ''))
 
             # bottom first: the list gets the rest of the height
             buttons = ttk.Frame(body)
@@ -227,9 +234,11 @@ if tk is not None:
             off.pack(side=tk.LEFT)
             if not armed:
                 off.state(['disabled'])
-            ttk.Label(body, text=tr('Ausgewertet werden die Live-Daten (Datenquelle Live mit laufender Aufzeichnung, '
-                                    'BLE Monitor, TRACE32). Ist die Bedingung zum ersten Mal erfüllt, startet die '
-                                    'Aufzeichnung des Logic Analyzers.'),
+            if hint is None:
+                hint = tr('Ausgewertet werden die Live-Daten (Datenquelle Live mit laufender Aufzeichnung, '
+                          'BLE Monitor, TRACE32). Ist die Bedingung zum ersten Mal erfüllt, startet die '
+                          'Aufzeichnung des Logic Analyzers.')
+            ttk.Label(body, text=hint,
                       foreground=C.MUTED, wraplength=520, justify=tk.LEFT).pack(side=tk.BOTTOM, anchor=tk.W,
                                                                                 pady=(10, 0))
             form = ttk.Frame(body)
@@ -243,6 +252,11 @@ if tk is not None:
             self.value_box = ttk.Combobox(form, textvariable=self.value, width=24)
             self.value_box.grid(row=1, column=2, sticky=tk.EW, padx=(8, 0), pady=2)
             form.columnconfigure(2, weight=1)
+            if self.actions:
+                ttk.Label(form, text=tr('Aktion:')).grid(row=2, column=0, sticky=tk.W, pady=2)
+                ttk.Combobox(form, textvariable=self.action, values=[text for _, text in self.actions],
+                             state='readonly', width=28).grid(row=2, column=1, columnspan=2, sticky=tk.W,
+                                                               padx=(8, 0), pady=2)
 
             card, bar = theme.pane(body, tr('Signal oder Umgebungsvariable'))
             card.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
@@ -303,6 +317,9 @@ if tk is not None:
 
         def apply(self):
             setting = {'target': self.target, 'condition': self.condition.get(), 'value': self.value.get().strip()}
+            if self.actions:
+                setting['action'] = next((key for key, text in self.actions if text == self.action.get()),
+                                         self.actions[0][0])
             if not self.target:
                 messagebox.showerror(tr('Trigger'), tr('Bitte ein Signal oder eine Umgebungsvariable wählen.'),
                                      parent=self.window)

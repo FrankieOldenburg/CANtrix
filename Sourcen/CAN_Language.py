@@ -738,6 +738,20 @@ EN = {
     'Warte auf Trigger: %s': 'Waiting for trigger: %s',
     'Getriggert (%s): Aufzeichnung wird gestartet …': 'Triggered (%s): starting the recording …',
     'Scharf schalten': 'Arm',
+    'Aktion:': 'Action:',
+    'Trigger…': 'Trigger…',
+    '⚡ Trigger': '⚡ Trigger',
+    'Warte auf Trigger: %s → %s': 'Waiting for trigger: %s → %s',
+    'Getriggert (%s): %s ausgeführt.': 'Triggered (%s): %s executed.',
+    'Getriggert (%s): Gerätebefehl wird gesendet …': 'Triggered (%s): sending the device command …',
+    'Getriggert (%s), aber kein Oszilloskop verbunden.': 'Triggered (%s), but no oscilloscope is connected.',
+    'Getriggert (%s), das Oszilloskop war aber beschäftigt.': 'Triggered (%s), but the oscilloscope was busy.',
+    'Trigger: Gerätebefehl ausführen, wenn ein CAN-Signal oder eine Umgebungsvariable eine Bedingung erfüllt…':
+        'Trigger: run a device command when a CAN signal or an environment variable meets a condition…',
+    'Ausgewertet werden die Live-Daten (Datenquelle Live mit laufender Aufzeichnung, BLE Monitor, TRACE32). Ist '
+    'die Bedingung zum ersten Mal erfüllt, führt das Oszilloskop die Aktion aus.':
+        'The live data is evaluated (data source Live with a running recording, BLE Monitor, TRACE32). When the '
+        'condition is met for the first time, the oscilloscope runs the action.',
     'Auslöser:': 'Trigger source:',
     'Bedingung:': 'Condition:',
     'Suchen:': 'Search:',
