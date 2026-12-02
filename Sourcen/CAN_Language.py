@@ -810,6 +810,11 @@ EN = {
     'Analog': 'Analog',
     'Digital': 'Digital',
     'Analog: höchstens 400 / 240 / 160 kHz bei 1 / 2 / 3 Kanälen.': 'Analog: at most 400 / 240 / 160 kHz with 1 / 2 / 3 channels.',
+    # Cursor im Logic Analyzer
+    'Cursor A und B ein/aus (ziehen zum Verschieben, Rechtsklick zum Setzen)': 'Cursors A and B on/off (drag to move, right click to set)',
+    'Cursor A hierher': 'Move cursor A here',
+    'Cursor B hierher': 'Move cursor B here',
+    'Cursor ausblenden': 'Hide cursors',
     # Saleae Logic (CAN_Saleae.py, CAN_LogicAnalyzer.py)
     'Aufzeichnungen': 'Recordings',
     'Logic-2-Export (Saleae)': 'Logic 2 export (Saleae)',

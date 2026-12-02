@@ -423,6 +423,21 @@ def time_text(seconds):
     return '%s %s' % (number_text(seconds / factor, 2), unit)
 
 
+def exact_time_text(seconds, rate):
+    """Time with as many decimals as one sample at this rate needs, e.g. '1,234560 ms'."""
+    factor, unit = time_unit(abs(seconds) or 1.0 / rate)
+    decimals = min(9, max(0, int(math.ceil(-math.log10(1.0 / rate / factor) - 1e-9))))
+    return '%s %s' % (number_text(seconds / factor, decimals), unit)
+
+
+def frequency_text(hertz):
+    """Frequency with a sensible unit, e.g. '6,667 kHz'."""
+    for factor, unit in ((1e9, 'GHz'), (1e6, 'MHz'), (1e3, 'kHz')):
+        if hertz >= factor:
+            return '%s %s' % (number_text(hertz / factor, 3), unit)
+    return '%s Hz' % number_text(hertz, 3)
+
+
 # ---------------------------------------------------------------- icons
 
 def draw_record_icon(canvas, color):
@@ -443,6 +458,13 @@ def draw_zoom_icon(plus):
         if plus:
             canvas.create_line(13.5, 11, 13.5, 16, **icon_line(blue))
     return draw
+
+
+def draw_cursor_icon(canvas, color):
+    """Two marker lines with flags: cursors A and B."""
+    for x, hue in ((11, C.DANGER), (19, C.WARNING)):
+        canvas.create_line(x, 10, x, 23, fill=hue, width=1.5, dash=(2, 2), tags=('icon',))
+        canvas.create_rectangle(x - 3, 6, x + 3, 10, fill=hue, outline=hue, tags=('icon',))
 
 
 def draw_fit_icon(canvas, color):
@@ -466,6 +488,8 @@ ANALOG_HEIGHT = 60
 KIND_COLORS = {'id': 6, 'fullid': 4, 'data': 2, 'crc': 1, 'eof': 3, 'flag': 5, 'dlc': 7, 'ctrl': 7,
                'stuffcount': 5}
 DARK_TEXT = '#111827'
+CURSOR_GRAB = 5  # pixels around a cursor line in which it can be dragged
+CURSOR_SNAP = 6  # pixels within which a dragged cursor jumps to an edge
 
 
 @contextlib.contextmanager
@@ -504,6 +528,10 @@ if tk is not None:
             self.hover = None
             self._fresh = True
             self.drag = None
+            self.cursors = [None, None]  # sample positions of cursor A and B
+            self.show_cursors = bool(self.settings.get('cursors', False))
+            self.cursor_drag = None  # index of the cursor being dragged
+            self.cursor_info = tk.StringVar()
             self.status = tk.StringVar()
             self.theme = Theme(root)
             saved = lambda key, default: self.settings.get(key, default)
@@ -565,12 +593,17 @@ if tk is not None:
                 ('zoom_in', draw_zoom_icon(True), lambda: self.zoom(0.5), tr('Hineinzoomen')),
                 ('zoom_out', draw_zoom_icon(False), lambda: self.zoom(2.0), tr('Herauszoomen')),
                 ('fit', draw_fit_icon, self.fit, tr('Alles anzeigen')),
+                ('cursor', draw_cursor_icon, self.toggle_cursors,
+                 tr('Cursor A und B ein/aus (ziehen zum Verschieben, Rechtsklick zum Setzen)')),
             )
             self.buttons = {}
             for key, draw, command, tip in buttons:
-                button = theme.icon_button(bar, draw, command, tip)
-                button.pack(side=tk.LEFT, padx=(8 if key in ('open', 'zoom_in') else 2, 2), pady=3)
+                active = (lambda: self.show_cursors) if key == 'cursor' else None
+                button = theme.icon_button(bar, draw, command, tip, active=active)
+                button.pack(side=tk.LEFT, padx=(8 if key in ('open', 'zoom_in', 'cursor') else 2, 2), pady=3)
                 self.buttons[key] = button
+            self.cursor_label = theme.bar_label(bar, self.cursor_info)
+            self.cursor_label.pack_configure(padx=(10, 0))
             source = ttk.Frame(card, padding=(12, 8, 12, 0))
             source.pack(side=tk.TOP, fill=tk.X)
             ttk.Label(source, text=tr('Gerät:')).pack(side=tk.LEFT)
@@ -635,7 +668,11 @@ if tk is not None:
             canvas.bind('<Button-5>', lambda event: self.zoom(1.25, event.x))
             canvas.bind('<ButtonPress-1>', self._on_press)
             canvas.bind('<B1-Motion>', self._on_drag)
-            canvas.bind('<ButtonRelease-1>', lambda event: setattr(self, 'drag', None))
+            canvas.bind('<ButtonRelease-1>', self._on_release)
+            aqua = self.root.tk.call('tk', 'windowingsystem') == 'aqua'
+            right = ('<Button-2>', '<Control-Button-1>', '<Button-3>') if aqua else ('<Button-3>',)
+            for sequence in right:  # right click (macOS: Tk 8.6 Button-2, Tk 9 Button-3, Control+click)
+                canvas.bind(sequence, self._on_context)
             canvas.bind('<Double-Button-1>', self._on_double)
             canvas.bind('<Motion>', self._on_motion)
             canvas.bind('<Leave>', lambda event: self._show_hover(None))
@@ -831,7 +868,7 @@ if tk is not None:
             for key, enabled in (('open', idle), ('save', idle and self.capture is not None),
                                  ('record', idle), ('stop', recording and not self.busy),
                                  ('zoom_in', self.capture is not None), ('zoom_out', self.capture is not None),
-                                 ('fit', self.capture is not None)):
+                                 ('fit', self.capture is not None), ('cursor', self.capture is not None)):
                 self.buttons[key].state(['!disabled' if enabled else 'disabled'])
             self.device_box.configure(state='readonly' if idle else 'disabled')
             self.port_box.configure(state='normal' if idle else 'disabled')
@@ -1010,6 +1047,7 @@ if tk is not None:
                     set_text(self.status, 'Dekodiere … %s %%', lambda share=payload: '%d' % round(share * 100))
                 elif kind == 'capture':
                     self.capture = payload
+                    self.cursors = [None, None]  # placed in the visible part again
                     self._fresh = True
                     self.decoded = None
                     self.top = 0
@@ -1286,13 +1324,111 @@ if tk is not None:
             self.render()
 
         def _on_press(self, event):
-            self.drag = (event.x, self.view_start)
+            self.cursor_drag = self._cursor_near(event.x)
+            self.drag = None if self.cursor_drag is not None else (event.x, self.view_start)
 
         def _on_drag(self, event):
+            if self.cursor_drag is not None:
+                self._set_cursor(self.cursor_drag, event.x, event.y)
+                return
             if self.drag is None:
                 return
             self.view_start = self.drag[1] - (event.x - self.drag[0]) * self.spp
             self.render()
+
+        def _on_release(self, event):
+            self.drag = self.cursor_drag = None
+
+        # ------------------------------------------------------------ cursors
+
+        def toggle_cursors(self):
+            if self.capture is None:
+                return
+            self.show_cursors = not self.show_cursors
+            if self.show_cursors:
+                self._place_cursors(only_missing=False)
+            self.buttons['cursor'].event_generate('<<IconRefresh>>')
+            self.render()
+
+        def _place_cursors(self, only_missing=True):
+            """Cursors at a third and two thirds of the visible part (only_missing: just the unset ones, else also
+            those outside the view)."""
+            span = self._plot_width() * self.spp
+            total = self._total()
+            for index, share in ((0, 1 / 3.0), (1, 2 / 3.0)):
+                current = self.cursors[index]
+                visible = current is not None and self.view_start <= current <= self.view_start + span
+                if current is None or (not only_missing and not visible):
+                    self.cursors[index] = min(max(self.view_start + span * share, 0.0), float(total))
+
+        def _cursor_near(self, x):
+            """Index of the cursor whose line is within CURSOR_GRAB pixels of x (the nearest), or None."""
+            if not self.show_cursors or self.capture is None or x < self.label_width:
+                return None
+            found = [(abs(self._x(sample) - x), index) for index, sample in enumerate(self.cursors)
+                     if sample is not None and abs(self._x(sample) - x) <= CURSOR_GRAB]
+            return min(found)[1] if found else None
+
+        def _snap(self, x, y):
+            """Sample under x; on a digital row it jumps to an edge within CURSOR_SNAP pixels."""
+            sample = self.view_start + (x - self.label_width) * self.spp
+            row = next((row for row in self._rows() if row[3] <= y < row[4]), None)
+            if row is not None and row[0] == 'digital' and row[2] is not None:
+                edges = row[2][1]
+                index = bisect.bisect_left(edges, sample)
+                near = [edges[i] for i in (index - 1, index) if 0 <= i < len(edges)]
+                if near:
+                    edge = min(near, key=lambda value: abs(value - sample))
+                    if abs(edge - sample) / self.spp <= CURSOR_SNAP:
+                        return float(edge)
+            return min(max(sample, 0.0), float(self._total()))
+
+        def _set_cursor(self, index, x, y):
+            self.cursors[index] = self._snap(x, y)
+            if not self.show_cursors:
+                self.show_cursors = True
+                self._place_cursors()  # the other one, if it was never set
+                self.buttons['cursor'].event_generate('<<IconRefresh>>')
+            self.render()
+
+        def _on_context(self, event):
+            if self.capture is None or event.x < self.label_width:
+                return 'break'
+            menu = tk.Menu(self.root, tearoff=False)
+            menu.add_command(label=tr('Cursor A hierher'), command=lambda: self._set_cursor(0, event.x, event.y))
+            menu.add_command(label=tr('Cursor B hierher'), command=lambda: self._set_cursor(1, event.x, event.y))
+            if self.show_cursors:
+                menu.add_separator()
+                menu.add_command(label=tr('Cursor ausblenden'), command=self.toggle_cursors)
+            menu.tk_popup(event.x_root, event.y_root)
+            return 'break'
+
+        def _update_cursor_info(self):
+            if not self.show_cursors or self.capture is None or None in self.cursors:
+                self.cursor_info.set('')
+                return
+            rate = float(self.capture['rate'])
+            first, second = (sample / rate for sample in self.cursors)
+            delta = abs(second - first)
+            self.cursor_info.set('A: %s · B: %s · Δt = %s · 1/Δt = %s' % (
+                exact_time_text(first, rate), exact_time_text(second, rate), exact_time_text(delta, rate),
+                frequency_text(1.0 / delta) if delta > 0 else '–'))
+
+        def _draw_cursors(self, width, bottom, ruler=False):
+            """Dashed lines over the rows; with ruler=True the flags A and B in the time axis."""
+            if not self.show_cursors or None in self.cursors:
+                return
+            canvas, font = self.canvas, self.theme.font_axis
+            for letter, sample, color in (('A', self.cursors[0], C.DANGER), ('B', self.cursors[1], C.WARNING)):
+                x = self._x(sample)
+                if not self.label_width <= x <= width:
+                    continue
+                if ruler:
+                    canvas.create_line(x, 14, x, RULER_HEIGHT, fill=color, width=1.5)
+                    canvas.create_rectangle(x - 7, 1, x + 7, 15, fill=color, outline=color)
+                    canvas.create_text(x, 8, text=letter, fill=DARK_TEXT, font=font)
+                else:
+                    canvas.create_line(x, RULER_HEIGHT, x, bottom, fill=color, width=1.5, dash=(4, 3))
 
         def _on_scrollbar(self, action, *args):
             if self.capture is None:
@@ -1379,6 +1515,8 @@ if tk is not None:
             return None
 
         def _on_motion(self, event):
+            near = self._cursor_near(event.x) is not None
+            self.canvas.configure(cursor='sb_h_double_arrow' if near else '')
             self._show_hover(self._item_at(event.x, event.y), event.x)
 
         def _show_hover(self, item, x=0):
@@ -1463,12 +1601,18 @@ if tk is not None:
                 elif kind == 'fields' and self.decoded is not None:
                     self._draw_fields(width, (top, end))
             canvas.create_line(self.label_width - 4, 0, self.label_width - 4, bottom, fill=C.LINE)
+            if self.capture is not None:
+                if self.show_cursors:
+                    self._place_cursors()
+                self._draw_cursors(width, bottom)
+            self._update_cursor_info()
             if self.capture is None:
                 canvas.create_text(self.label_width + 20, RULER_HEIGHT + 30, anchor=tk.W, fill=C.MUTED,
                                    text=tr('Keine Aufzeichnung. Mit dem roten Punkt aufzeichnen oder eine Sigrok-Datei '
                                            '(.sr) öffnen.'), font=font)
             else:
                 self._draw_ruler(width)  # last: it covers rows scrolled below it
+                self._draw_cursors(width, bottom, ruler=True)
             self._update_scrollbar()
 
         def _update_scrollbar(self):
@@ -1507,11 +1651,14 @@ if tk is not None:
             decimals = max(0, int(-math.floor(math.log10(step / factor) + 1e-9)))
             canvas.create_rectangle(0, 0, width, RULER_HEIGHT, fill=C.SURFACE, outline='')
             canvas.create_line(self.label_width - 4, 0, self.label_width - 4, RULER_HEIGHT, fill=C.LINE)
+            flags = [self._x(sample) for sample in self.cursors if sample is not None] if self.show_cursors else []
             for seconds in ticks:
                 x = self._x(seconds * rate)
                 canvas.create_line(x, RULER_HEIGHT - 8, x, RULER_HEIGHT, fill=C.MUTED)
-                canvas.create_text(x, RULER_HEIGHT - 12, text='+' + number_text(seconds / factor, decimals) + ' ' + unit,
-                                   fill=C.MUTED, font=font, anchor=tk.S)
+                text = '+' + number_text(seconds / factor, decimals) + ' ' + unit
+                if any(abs(x - flag) < self.font.measure(text) / 2.0 + 10 for flag in flags):
+                    continue  # the flag of a cursor stands there
+                canvas.create_text(x, RULER_HEIGHT - 12, text=text, fill=C.MUTED, font=font, anchor=tk.S)
             canvas.create_line(self.label_width, RULER_HEIGHT, width, RULER_HEIGHT, fill=C.LINE)
 
         def _draw_wave(self, width, row, levels, edges):
@@ -1632,7 +1779,7 @@ if tk is not None:
             settings = {'geometry': window_geometry(self.root), 'bitrate': self.bitrate.get(), 'fd': self.fd.get(),
                         'data_bitrate': self.data_bitrate.get(), 'sample_rate': self.sample_rate.get(),
                         'device': self.device.get(), 'port': self.port.get(), 'input': self.input.get(),
-                        'threshold': self.threshold.get()}
+                        'threshold': self.threshold.get(), 'cursors': self.show_cursors}
             for kind, (channel_key, label_key) in SETTING_KEYS.items():
                 analog, digital = CHANNEL_GROUPS[kind]
                 settings[channel_key] = [name for name in analog + digital if self.channel_sets[kind][name].get()]
