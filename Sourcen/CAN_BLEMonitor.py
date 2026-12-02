@@ -278,7 +278,19 @@ DEVICE_COLUMNS = (('time', 'Zeit', 100), ('address', 'Adresse', 280), ('name', '
                   ('data', 'Daten', 380), ('info', 'Erklärung', 520))
 FILTERS = (('name', 'Name:', 15), ('address', 'Adresse:', 32), ('uuid', 'Service-UUID:', 10),
            ('company', 'Company ID:', 8), ('min_rssi', 'Min. RSSI:', 6))
-NUMERIC = ('time', 'rssi', 'tx', 'count')
+NUMERIC = ('rssi', 'tx', 'count')  # sorted by size, the others as text
+SORT_MARKS = {False: ' \u25b2', True: ' \u25bc'}  # appended to the heading of the sort column
+
+
+def sort_key(column, value):
+    """Sort key of a cell: numbers by size, texts alphabetically; empty cells always last."""
+    text = str(value).strip()
+    if column in NUMERIC:
+        try:
+            return (0, float(text), '')
+        except ValueError:
+            return (1, 0.0, text.lower())
+    return (0 if text and text != NO_NAME else 1, 0.0, text.lower())
 
 if tk is not None:
 
@@ -309,6 +321,9 @@ if tk is not None:
             self.passive = tk.BooleanVar(value=bool(saved('passive', False)))
             self.duration = tk.StringVar(value=str(saved('duration', '')))
             self.view = tk.StringVar(value='packets' if saved('view') == 'packets' else 'devices')
+            columns = [column[0] for column in DEVICE_COLUMNS]
+            self.sort_column = saved('sort_column') if saved('sort_column') in columns else None
+            self.sort_reverse = bool(saved('sort_reverse', False))
             self._build_layout()
             root.title('BLE Monitor')
             root.minsize(760, 360)
@@ -376,7 +391,7 @@ if tk is not None:
                                             selectmode='browse')
             for key, title, width in DEVICE_COLUMNS:
                 anchor = tk.E if key in ('rssi', 'tx', 'count') else tk.W
-                tree.heading(key, text=tr(title), anchor=anchor)
+                tree.heading(key, text=tr(title), anchor=anchor, command=lambda key=key: self.sort_by(key))
                 tree.column(key, width=width, minwidth=50, anchor=anchor, stretch=key == 'info')
             vertical = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=tree.yview)
             horizontal = ttk.Scrollbar(frame, orient=tk.HORIZONTAL, command=tree.xview)
@@ -392,6 +407,46 @@ if tk is not None:
             for event in events:
                 tree.bind(event, self._on_right_click)
             self.menu = tk.Menu(tree, tearoff=False)
+            self._update_headings()
+
+        def _update_headings(self):
+            for key, title, _ in DEVICE_COLUMNS:
+                mark = SORT_MARKS[self.sort_reverse] if key == self.sort_column else ''
+                self.tree.heading(key, text=tr(title) + mark)
+
+        # ------------------------------------------------------------ sorting
+
+        def sort_by(self, column):
+            """Click on a heading: sort by the column, a second click reverses the order."""
+            if self.sort_column == column:
+                self.sort_reverse = not self.sort_reverse
+            else:
+                self.sort_column, self.sort_reverse = column, False
+            self._update_headings()
+            self._apply_sort()
+            selection = self.tree.selection()
+            if selection:
+                self.tree.see(selection[0])
+
+        def _apply_sort(self):
+            """Put the rows into the chosen order (no column chosen: order of arrival)."""
+            column = self.sort_column
+            if column is None:
+                return
+            rows = self.tree.get_children()
+            if column == 'time':
+                keys = dict((row, (0, self.rows[row].time) if row in self.rows else (1, datetime.min))
+                            for row in rows)
+            else:
+                keys = dict((row, sort_key(column, self.tree.set(row, column))) for row in rows)
+            filled = [row for row in rows if keys[row][0] == 0]
+            empty = [row for row in rows if keys[row][0] != 0]  # always last, in order of arrival
+            ordered = sorted(filled, key=lambda row: (keys[row], int(row[1:])), reverse=self.sort_reverse)
+            ordered += sorted(empty, key=lambda row: (keys[row], int(row[1:])))
+            if list(ordered) == list(rows):
+                return
+            for index, row in enumerate(ordered):
+                self.tree.move(row, '', index)
 
         def _update_buttons(self):
             scanning = self.scanner is not None
@@ -446,7 +501,8 @@ if tk is not None:
                 for packet in new:
                     last = self._add_row(packet) or last
                 self._trim_rows()
-                if follow and last and self.view.get() == 'packets':
+                self._apply_sort()
+                if follow and last and self.view.get() == 'packets' and self.sort_column is None:
                     self.tree.see(last)
                 self._show_count()
                 self._show_detail()
@@ -525,7 +581,10 @@ if tk is not None:
         def _trim_rows(self):
             if self.view.get() != 'packets':
                 return
-            extra = self.tree.get_children()[:-MAX_ROWS]
+            rows = self.tree.get_children()
+            if self.sort_column is not None:
+                rows = sorted(rows, key=lambda row: int(row[1:]))  # oldest first
+            extra = rows[:-MAX_ROWS]
             if extra:
                 self.tree.delete(*extra)
                 for row in extra:
@@ -549,6 +608,7 @@ if tk is not None:
             for packet in packets:
                 self._add_row(packet, filters)
             self._trim_rows()
+            self._apply_sort()
             if grouped and selected in self.devices and self.devices[selected][1] is not None:
                 self.tree.selection_set(self.devices[selected][1])
             self._show_count()
@@ -657,12 +717,14 @@ if tk is not None:
             pass  # all widgets are recoloured by set_dark_mode
 
         def language_changed(self):
+            self._update_headings()  # set_language does not know the headings with the sort mark
             self.rebuild()  # the explanations of the rows are translated
 
         def window_settings(self):
             settings = dict((key, variable.get()) for key, variable in self.filters.items())
             settings.update(geometry=window_geometry(self.root), changes_only=self.changes_only.get(),
-                            passive=self.passive.get(), duration=self.duration.get(), view=self.view.get())
+                            passive=self.passive.get(), duration=self.duration.get(), view=self.view.get(),
+                            sort_column=self.sort_column, sort_reverse=self.sort_reverse)
             return settings
 
         def close(self):
