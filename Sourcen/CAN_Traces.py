@@ -9,6 +9,7 @@ bisher nutzen:
   des vorherigen in der Liste an (der erste beginnt bei 0).
 - Frames und Werte von Umgebungsvariablen werden nach Zeit sortiert; Status-Zählung und -Ereignisse addiert.
 - 'traces' beschreibt die einzelnen Dateien (Name, Pfad, Startzeit, Versatz, Frames).
+- 'remarks': die Anker der Bemerkungsdateien aller Traces (CAN_Remarks), mit verschobener Zeit.
 
 TraceConfigWindow: Fenster zum Hinzufügen, Ändern und Entfernen, aufgebaut wie das Plugin-Fenster.
 
@@ -25,6 +26,7 @@ except ImportError:
 from CAN_Common import C, Theme, apply_appearance, resolve_path
 from CAN_Databases import file_stamp
 from CAN_Language import set_text, tr
+from CAN_Remarks import read_remarks, shift_anchors
 from CAN_TraceViewer import TRACE_TYPES, Frame, absolute_time_text, de_int, read_trace
 
 
@@ -62,29 +64,34 @@ def combine_traces(traces):
     if len(traces) == 1:  # nothing to shift: the trace itself, without copying its frames
         trace = dict(traces[0])
         trace['traces'] = [{'name': trace['name'], 'path': trace['path'], 'start': trace.get('start'),
-                            'offset': 0.0, 'frames': len(trace['frames']), 'end': end_of(trace)}]
+                            'offset': 0.0, 'frames': len(trace['frames']), 'end': end_of(trace),
+                            'environment': trace.get('environment') or {}}]
         return trace
     starts = [trace.get('start') for trace in traces if trace.get('start') is not None]
     first_start = min(starts) if starts else None
-    frames, environment, errors, recent, parts = [], {}, [], [], []
+    frames, environment, errors, recent, parts, remarks = [], {}, [], [], [], []
     previous_end = 0.0
-    for trace in traces:
+    for index, trace in enumerate(traces):
         start = trace.get('start')
         if start is not None and first_start is not None:
             offset = (start - first_start).total_seconds()
         else:
             offset = previous_end  # no start time: directly after the previous trace
         for frame in trace['frames']:
-            frames.append(Frame(frame.time + offset, frame.channel, frame.direction, frame.id, frame.trace_name,
-                                frame.data, 0, frame.fd))
+            copy = Frame(frame.time + offset, frame.channel, frame.direction, frame.id, frame.trace_name,
+                         frame.data, 0, frame.fd)
+            copy.part = index
+            frames.append(copy)
         for name, values in (trace.get('environment') or {}).items():
             environment.setdefault(name, []).extend((time + offset, value) for time, value in values)
         errors.extend((time + offset, channel, text) for time, channel, text in trace.get('errors') or ())
+        remarks.extend(shift_anchors(trace.get('remarks') or (), offset, index))
         recent.extend('%s: %s' % (trace['name'], line) for line in trace.get('recent') or ())
         end = end_of(trace) + offset
         previous_end = max(previous_end, end)
         parts.append({'name': trace['name'], 'path': trace['path'], 'start': start, 'offset': offset,
-                      'frames': len(trace['frames']), 'end': end})
+                      'frames': len(trace['frames']), 'end': end,
+                      'environment': trace.get('environment') or {}})  # unshifted, to find a value's file
     frames.sort(key=lambda frame: frame.time)
     for number, frame in enumerate(frames, 1):
         frame.line = number  # unique key of a row in the Trace Viewer
@@ -97,7 +104,7 @@ def combine_traces(traces):
         start = first_start
     return {'name': ', '.join(part['name'] for part in parts), 'path': parts[0]['path'], 'frames': frames,
             'status_count': sum(trace.get('status_count') or 0 for trace in traces), 'recent': recent[-4:],
-            'environment': environment, 'errors': errors, 'start': start, 'traces': parts}
+            'environment': environment, 'errors': errors, 'start': start, 'traces': parts, 'remarks': remarks}
 
 
 def load_traces(entries, progress=None, cache=None):
@@ -124,7 +131,8 @@ def load_traces(entries, progress=None, cache=None):
                 text = '%s: %s' % (error.strerror, error.filename or '')
             errors.append('%s: %s' % (os.path.basename(path), text))
             continue
-        traces.append(trace)
+        # the remarks are read every time (the cache holds the trace without them)
+        traces.append(dict(trace, remarks=read_remarks(path)))
         if progress:
             progress((number + 1) / float(total))
     return {'trace': combine_traces(traces), 'errors': errors, 'cache': fresh}

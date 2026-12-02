@@ -38,6 +38,8 @@ from CAN_Common import (ask_save_path, C, MessageIndex, Theme, apply_appearance,
 from CAN_Debugger import (DebuggerDialog, T32Poller, create_watch_database, normalize_settings,
                           variable_names, watch_environment_names)
 from CAN_Language import language, load_language, set_text, tr
+from CAN_Remarks import (anchors_of, part_anchors, part_of_key, read_remarks, remark_key, remarks_path,
+                         resolve_remarks, write_remarks)
 from CAN_TraceFormats import Rows, binary_parser, parse_asc_date, text_parser
 from CAN_TraceWriters import WRITE_FORMATS, format_for_path, write_asc, write_trace
 
@@ -58,6 +60,7 @@ TRACE_COLUMNS = (
     ('name', 'Nachricht', 230, 'w'),
     ('dlc', 'DLC', 45, 'center'),
     ('data', 'Daten', 360, 'w'),
+    ('remark', 'Bemerkung', 220, 'w'),  # remarks of the user (CAN_Remarks), only shown with the button "Bemerkungen"
     ('count', 'Anzahl', 65, 'e'),
     ('graph', 'Grafik', 55, 'center'),
     ('description', 'Beschreibung', 320, 'w'),  # only shown with the button "Beschreibung"
@@ -149,7 +152,7 @@ def finite_pair(value):
 
 class Frame(object):
     __slots__ = ('time', 'channel', 'direction', 'id', 'trace_name', 'data', 'line',
-                 'message', 'name', 'count', '_int', 'fd')
+                 'message', 'name', 'count', '_int', 'fd', 'part')
 
     def __init__(self, time, channel, direction, identifier, trace_name, data, line, fd=False):
         self.fd = fd  # CAN FD frame (also with up to 8 bytes), as far as the source says so
@@ -164,6 +167,7 @@ class Frame(object):
         self.name = ''
         self.count = 1
         self._int = None
+        self.part = 0  # index of the file in a combined trace (CAN_Traces.combine_traces), for the remarks
 
     def as_int(self):
         if self._int is None:
@@ -488,6 +492,7 @@ def load_sources(request):
         result['database'] = read_database(request['database'])
     if request.get('trace'):
         result['trace'] = read_trace(request['trace'])
+        result['trace']['remarks'] = read_remarks(request['trace'])
     return result
 
 
@@ -560,6 +565,9 @@ if tk is not None:
             self._debug_wall0 = None
             self._debug_offset = None  # time stamp of the CAN driver minus the clock: common time base
             self.show_description = tk.BooleanVar(value=False)  # column with the description of the database
+            self.show_remarks = tk.BooleanVar(value=True)  # column with the remarks of the user (CAN_Remarks)
+            self.remarks = {}  # remark key (CAN_Remarks.remark_key) -> text, of the shown trace
+            self._remark_editor = None  # entry over a cell of the column "Bemerkung" while editing
             self.zoom_axis = tk.StringVar(value='x')  # axis zoomed by mouse wheel and dragging: 'x' (time) or 'y'
             self.second_cursor = tk.BooleanVar(value=False)  # 2nd cursor with differences to the 1st one
             self.show_error_values = tk.BooleanVar(value=False)  # red background behind error values in the graph
@@ -614,7 +622,7 @@ if tk is not None:
             self._connection = None  # connection settings of the recorder (set by CANtrix.py)
             self._loaded_trace = None
             self._live_trace = {'name': 'live', 'path': None, 'frames': [], 'environment': {}, 'errors': [],
-                                'start': None, 'debugger': []}
+                                'start': None, 'debugger': [], 'remark_map': {}}
             self._live_t0 = None  # time stamp of the first message (the recording starts at 0 s)
             self._live_line = 0
             self._live_dirty = False
@@ -628,6 +636,7 @@ if tk is not None:
             self.on_live_cleared = None  # callback(): the recording is forgotten, its time starts again
 
             self.row_frames = {}
+            self.remark_rows = {}
             self.signal_rows = {}
             self.plot_bounds = None
             self.drag = None
@@ -796,6 +805,13 @@ if tk is not None:
             self.debug_values = trace['debugger'] if trace.get('debugger') is not None else []
             self.status_count = trace.get('status_count', 0)
             self.status_recent = trace.get('recent', [])
+            # Remarks: resolved once per trace (the anchors of the remarks files -> frames and values); edits stay
+            # in the trace dict, so switching between trace and live keeps them.
+            if trace and 'remark_map' not in trace:
+                trace['remark_unresolved'] = []  # anchors without a row, kept when the remarks file is written
+                trace['remark_map'] = resolve_remarks(trace.get('remarks'), self.frames, self._all_environment,
+                                                      trace['remark_unresolved'])
+            self.remarks = trace.get('remark_map', {}) if trace else {}
 
         def _apply_source(self):
             """Trace: the loaded trace; live: the recording (same trace table and graph), started and stopped from the main window."""
@@ -873,6 +889,7 @@ if tk is not None:
             data['environment'].clear()
             del data['errors'][:]
             del data['debugger'][:]
+            data['remark_map'].clear()
             data['start'] = self.trace_start = datetime.datetime.now()
             self._live_t0 = None
             self._live_line = 0
@@ -1106,6 +1123,8 @@ if tk is not None:
                             command=self.on_absolute_time).pack(side=tk.RIGHT, padx=(4, 8), pady=2)
             ttk.Checkbutton(bar, style='Toolbutton', text=tr('Beschreibung'), variable=self.show_description,
                             command=self._apply_time_columns).pack(side=tk.RIGHT, padx=4, pady=2)
+            ttk.Checkbutton(bar, style='Toolbutton', text=tr('Bemerkungen'), variable=self.show_remarks,
+                            command=self._apply_time_columns).pack(side=tk.RIGHT, padx=4, pady=2)
             ttk.Checkbutton(bar, style='Toolbutton', text=tr('TRACE32'), variable=self.show_debugger,
                             command=self.on_debugger).pack(side=tk.RIGHT, padx=4, pady=2)
             ttk.Checkbutton(bar, style='Toolbutton', text=tr('CAN-Fehler'), variable=self.show_errors,
@@ -1128,7 +1147,8 @@ if tk is not None:
             ttk.Button(toolbar, text='Filter', command=self.open_filter_picker).pack(side=tk.LEFT, padx=(16, 6))
             ttk.Entry(toolbar, textvariable=self.trace_filter, width=8).pack(side=tk.LEFT, fill=tk.X, expand=True)
             self._hint(pane, tr('Doppelklick auf Nachricht: Signale · Doppelklick auf Signal oder Klick in '
-                                'Spalte „Grafik“: Grafik an/aus'), (12, 0, 12, 6))
+                                'Spalte „Grafik“: Grafik an/aus · Doppelklick in Spalte „Bemerkung“: bearbeiten'),
+                       (12, 0, 12, 6))
 
             frame = ttk.Frame(pane, padding=(4, 0, 0, 4))
             frame.pack(fill=tk.BOTH, expand=True)
@@ -1146,6 +1166,7 @@ if tk is not None:
             tree.tag_configure('environment', foreground=C.ACCENT_HOVER)
             tree.tag_configure('debugger', foreground=C.SUCCESS)
             tree.tag_configure('error', foreground=C.DANGER)
+            tree.bind('<MouseWheel>', lambda event: self._finish_remark(), add='+')
             vscroll = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=tree.yview)
             hscroll = ttk.Scrollbar(frame, orient=tk.HORIZONTAL, command=tree.xview)
             tree.configure(yscrollcommand=vscroll.set, xscrollcommand=hscroll.set)
@@ -1301,10 +1322,15 @@ if tk is not None:
             if not export[0] and key != 'asc':
                 self.set_footer('Umgebungsvariablen ohne CAN-Frames können nur als ASC gespeichert werden.')
                 return
+            anchors = self._remarks_for_save(frames)
+
+            def work(data):
+                write_trace(path, key, *data)
+                write_remarks(path, anchors)  # <trace>_remarks.json next to it (removed without remarks)
             self.start_job(('Wird gespeichert: %s', path), export,
                            lambda result: self.set_footer('Trace gespeichert (%s, %s Frames): %s', name,
                                                           lambda: de_int(len(export[0])), path),
-                           work=lambda data: write_trace(path, key, *data),
+                           work=work,
                            failure='Speichern fehlgeschlagen: %s')
 
         def _trace_export_data(self, frames):
@@ -1391,14 +1417,15 @@ if tk is not None:
         @staticmethod
         def _new_trace():
             return {'mode': 'chronological', 'absoluteTime': False, 'showEnvironment': False, 'showErrors': False,
-                    'showDescription': False, 'showDebugger': False, 'tracePage': 0, 'traceFilter': '', 'expanded': [], 'hidden': []}
+                    'showDescription': False, 'showRemarks': True, 'showDebugger': False, 'tracePage': 0, 'traceFilter': '', 'expanded': [], 'hidden': []}
 
         def _store_trace(self):
             """Save the state of the shown trace window into self.traces."""
             self.traces[self.trace_index] = {
                 'mode': self.mode.get(), 'absoluteTime': self.absolute_time.get(),
                 'showEnvironment': self.show_environment.get(), 'showErrors': self.show_errors.get(),
-                'showDescription': self.show_description.get(), 'showDebugger': self.show_debugger.get(), 'tracePage': self.trace_page, 'traceFilter': self.trace_filter.get(),
+                'showDescription': self.show_description.get(), 'showRemarks': self.show_remarks.get(),
+                'showDebugger': self.show_debugger.get(), 'tracePage': self.trace_page, 'traceFilter': self.trace_filter.get(),
                 'expanded': sorted(self.expanded), 'hidden': sorted(self.hidden)}
 
         def _load_trace(self, state):
@@ -1408,6 +1435,7 @@ if tk is not None:
             self.show_environment.set(state.get('showEnvironment') is True)
             self.show_errors.set(state.get('showErrors') is True)
             self.show_description.set(state.get('showDescription') is True)
+            self.show_remarks.set(state.get('showRemarks') is not False)
             self.show_debugger.set(state.get('showDebugger') is True)
             page = state.get('tracePage')
             self.trace_page = page if isinstance(page, int) and page >= 0 else 0
@@ -1549,6 +1577,7 @@ if tk is not None:
                 'absoluteTime': self.absolute_time.get(), 'zoomAxis': self.zoom_axis.get(),
                 'showEnvironment': self.show_environment.get(), 'showErrors': self.show_errors.get(),
                 'showDescription': self.show_description.get(), 'showDebugger': self.show_debugger.get(),
+                'showRemarks': self.show_remarks.get(),
                 'debugger': self.debugger_settings,
                 'secondCursor': self.second_cursor.get(), 'cursor2Time': self.cursor2_time,
                 'showErrorValues': self.show_error_values.get(),
@@ -1572,6 +1601,7 @@ if tk is not None:
             self.show_environment.set(view.get('showEnvironment') is True)
             self.show_errors.set(view.get('showErrors') is True)
             self.show_description.set(view.get('showDescription') is True)
+            self.show_remarks.set(view.get('showRemarks') is not False)
             self.show_debugger.set(view.get('showDebugger') is True)
             self.show_error_values.set(view.get('showErrorValues') is True)
             self.debugger_settings = normalize_settings(view.get('debugger'))
@@ -1880,8 +1910,12 @@ if tk is not None:
                 return None
             return 'id:%d' % row.id
 
+        def search_text(self, row):
+            remark = self.remarks.get(remark_key(row), '') if self.remarks else ''
+            return (self._search_text(row) + ' ' + remark.casefold()) if remark else self._search_text(row)
+
         @staticmethod
-        def search_text(row):
+        def _search_text(row):
             if row.is_env:
                 return ('%s ev' % row.name).casefold()
             if row.is_debug:
@@ -1973,9 +2007,11 @@ if tk is not None:
             tree = self.trace_tree
             if tree is None:  # no trace window
                 return
+            self._finish_remark()
             tree.delete(*tree.get_children())
             self.row_frames = {}
             self.signal_rows = {}
+            self.remark_rows = {}  # iid -> frame or EnvEvent: rows with a remark cell
             overview = self.mode.get() == 'overview'
             filtered = self.filtered_frames()
             if self.position is not None and self.position_clips and not overview and not self.live():
@@ -2005,25 +2041,29 @@ if tk is not None:
                 if frame.is_env:
                     skey = env_key(frame.name)
                     self.signal_rows[key] = skey  # click in the column "Grafik" / double click: graph on/off
+                    self.remark_rows[key] = frame
                     tree.insert('', tk.END, iid=key, text=time_text, tags=('environment',), values=(
                         relative, '', 'EV', frame.name, '',
-                        env_value_text(self.db_environment.get(frame.name), frame.value),
+                        env_value_text(self.db_environment.get(frame.name), frame.value), self.remark_text(frame),
                         frame.count if overview else '', CHECKED if skey in self.selected else UNCHECKED,
                         description_text((self.db_environment.get(frame.name) or {}).get('description'))))
                     continue
                 if frame.is_debug:
                     tree.insert('', tk.END, iid=key, text=time_text, tags=('debugger',), values=(
-                        relative, '', 'T32', frame.name, '', frame.value, frame.count if overview else '', '', ''))
+                        relative, '', 'T32', frame.name, '', frame.value, '', frame.count if overview else '', '',
+                        ''))
                     continue
                 if frame.is_error:
                     tree.insert('', tk.END, iid=key, text=time_text, tags=('error',), values=(
-                        relative, frame.channel, 'ERR', frame.name, '', frame.text,
+                        relative, frame.channel, 'ERR', frame.name, '', frame.text, '',
                         frame.count if overview else '', '', ''))
                     continue
                 self.row_frames[key] = frame
+                self.remark_rows[key] = frame
                 tree.insert('', tk.END, iid=key, text=time_text, values=(
                     relative, frame.channel, '0x%X' % frame.id, frame.name, len(frame.data),
-                    ' '.join('%02X' % byte for byte in frame.data), frame.count if overview else '', '',
+                    ' '.join('%02X' % byte for byte in frame.data), self.remark_text(frame),
+                    frame.count if overview else '', '',
                     description_text(frame.message.get('description') if frame.message else '')),
                     tags=() if frame.message else ('unknown',))
                 if frame.message is not None and frame.message['signals']:
@@ -2034,7 +2074,7 @@ if tk is not None:
                         tree.insert(key, tk.END, iid=key + '|placeholder', text='')
             if not total:
                 tree.insert('', tk.END, iid='__empty__', text='', values=(
-                    '', '', '', tr('Keine passenden Trace-Nachrichten.'), '', '', '', '', ''), tags=('unknown',))
+                    '', '', '', tr('Keine passenden Trace-Nachrichten.'), '', '', '', '', '', ''), tags=('unknown',))
 
         def fill_signal_rows(self, key):
             tree = self.trace_tree
@@ -2049,7 +2089,7 @@ if tk is not None:
                 self.signal_rows[iid] = skey
                 tree.insert(key, tk.END, iid=iid, text='', tags=('signal',), values=(
                     '', '', 'Bit %s|%s' % (signal.get('start_bit', ''), signal.get('length', '')), signal['name'], '',
-                    value + (' ' + unit if unit and decoded is not None else '') + self.decoder(signal).hex_text(decoded), '',
+                    value + (' ' + unit if unit and decoded is not None else '') + self.decoder(signal).hex_text(decoded), '', '',
                     CHECKED if skey in self.selected else UNCHECKED, description_text(signal.get('description'))))
 
         def on_trace_open(self, event):
@@ -2085,6 +2125,9 @@ if tk is not None:
         def on_trace_double_click(self, event):
             tree = self.trace_tree
             row = tree.identify_row(event.y)
+            if row in self.remark_rows and self._column_at(event.x) == 'remark':
+                self.edit_remark(row)
+                return 'break'
             if row in self.signal_rows:
                 if self._column_at(event.x) != 'graph':
                     self.toggle_signal(self.signal_rows[row])
@@ -2103,10 +2146,114 @@ if tk is not None:
             if frame is not None and self.on_generator_add is not None:
                 menu.add_command(label=tr('Zum Generator hinzufügen'),
                                  command=lambda: self.on_generator_add(frame.id, list(frame.data)))
+            remark_row = row if row in self.remark_rows else (tree.parent(row) if row else '')
+            if remark_row in self.remark_rows:
+                key = remark_key(self.remark_rows[remark_row])
+                menu.add_separator()
+                menu.add_command(label=tr('Bemerkung bearbeiten…'), command=lambda: self.edit_remark(remark_row))
+                menu.add_command(label=tr('Bemerkung löschen'), command=lambda: self.set_remark(key, '', remark_row),
+                                 state='normal' if self.remarks.get(key) else 'disabled')
             try:
                 menu.tk_popup(event.x_root, event.y_root)
             finally:
                 menu.grab_release()
+
+        # ------------------------------------------------------------ remarks (CAN_Remarks)
+
+        def remark_text(self, row):
+            return self.remarks.get(remark_key(row), '') if self.remarks else ''
+
+        def edit_remark(self, iid):
+            """Edit the remark of a row (frame or value of an environment variable) in an entry over its cell:
+            Return or leaving the entry keeps the text, Escape drops it."""
+            tree = self.trace_tree
+            if tree is None or iid not in self.remark_rows or not tree.exists(iid):
+                return
+            self._finish_remark()
+            if not self.show_remarks.get():
+                self.show_remarks.set(True)
+                self._apply_time_columns()
+            tree.selection_set(iid)
+            tree.see(iid)
+            tree.update_idletasks()
+            box = tree.bbox(iid, 'remark')
+            if not box:
+                return
+            key = remark_key(self.remark_rows[iid])
+            variable = tk.StringVar(master=tree, value=self.remarks.get(key, ''))
+            entry = ttk.Entry(tree, textvariable=variable)
+            entry.place(x=box[0], y=box[1], width=max(box[2], 200), height=box[3])
+            self._remark_editor = (entry, variable, key, iid)
+            entry.focus_set()
+            entry.icursor(tk.END)
+            entry.select_range(0, tk.END)
+
+            def finish(event, save=True):
+                self._finish_remark(save)
+                tree.focus_set()
+                return 'break'
+            entry.bind('<Return>', finish)
+            entry.bind('<KP_Enter>', finish)
+            entry.bind('<Escape>', lambda event: finish(event, False))
+            entry.bind('<FocusOut>', lambda event: self._finish_remark())
+
+        def _finish_remark(self, save=True):
+            """Close the entry of edit_remark (if open), keeping its text unless save is False."""
+            editor, self._remark_editor = self._remark_editor, None
+            if editor is None:
+                return
+            entry, variable, key, iid = editor
+            text = variable.get()
+            try:
+                entry.destroy()
+            except tk.TclError:
+                pass
+            if save:
+                self.set_remark(key, text, iid)
+
+        def set_remark(self, key, text, iid=None):
+            """Set (empty: remove) the remark of a row; it is saved with the trace ("Speichern unter…")."""
+            text = ' '.join(str(text or '').split())  # one line, the table shows no more
+            if text == self.remarks.get(key, ''):
+                return
+            if text:
+                self.remarks[key] = text
+            else:
+                self.remarks.pop(key, None)
+            self.filter_cache = None
+            tree = self.trace_tree
+            if iid is not None and tree is not None and tree.exists(iid):
+                tree.set(iid, 'remark', text)
+            if self.live():
+                self.set_footer('Bemerkung geändert, sie wird mit „Speichern unter…“ gespeichert.')
+            else:
+                self._write_trace_remarks(key)
+
+        def _write_trace_remarks(self, key):
+            """A remark of a loaded trace changed: write the remarks file of the trace file the row comes from."""
+            trace = self._loaded_trace or {}
+            parts = trace.get('traces') or []
+            index = part_of_key(key, parts)
+            if index is None or not parts[index].get('path'):
+                return
+            part = parts[index]
+            anchors = part_anchors(self.remarks, index, parts, trace.get('remark_unresolved'))
+            try:
+                write_remarks(part['path'], anchors)
+            except OSError as error:
+                self.report_error(error, 'Bemerkungen nicht gespeichert: %s')
+                return
+            self.set_footer('Bemerkung gespeichert: %s', remarks_path(part['path']))
+
+        def _remarks_for_save(self, frames):
+            """Anchors of the remarks of the saved frames (and environment values), like _trace_export_data
+            with the selected range starting at 0."""
+            present = set(id(frame) for frame in frames)
+            remarks = dict((key, text) for key, text in self.remarks.items()
+                           if isinstance(key, tuple) or id(key) in present)
+            if self.range_active():
+                return anchors_of(remarks, self.range_start, self.range_end)
+            return anchors_of(remarks)
 
         def on_trace_space(self, event):
             row = self.trace_tree.focus()
@@ -2139,6 +2286,9 @@ if tk is not None:
             columns = [column[0] for column in TRACE_COLUMNS]
             if not self.show_description.get():
                 columns.remove('description')
+            if not self.show_remarks.get():
+                self._finish_remark()
+                columns.remove('remark')
             # The free width goes to the description while it is shown, otherwise to the data.
             tree.column('data', stretch=not self.show_description.get())
             tree.column('description', stretch=self.show_description.get())

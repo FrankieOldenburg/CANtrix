@@ -722,8 +722,18 @@ EN = {
     'Vollbild': 'Full screen',
     'Geteilte Ansicht': 'Split view',
     'Fixed-Position': 'Fixed-Position',
-    'Doppelklick auf Nachricht: Signale · Doppelklick auf Signal oder Klick in Spalte „Grafik“: Grafik an/aus':
-        'Double-click a message: signals · Double-click a signal or click in the “Graph” column: graph on/off',
+    'Doppelklick auf Nachricht: Signale · Doppelklick auf Signal oder Klick in Spalte „Grafik“: Grafik an/aus · '
+    'Doppelklick in Spalte „Bemerkung“: bearbeiten':
+        'Double-click a message: signals · Double-click a signal or click in the “Graph” column: graph on/off · '
+        'Double-click in the “Remark” column: edit',
+    'Bemerkung': 'Remark',
+    'Bemerkungen': 'Remarks',
+    'Bemerkung bearbeiten…': 'Edit remark…',
+    'Bemerkung löschen': 'Delete remark',
+    'Bemerkung gespeichert: %s': 'Remark saved: %s',
+    'Bemerkungen nicht gespeichert: %s': 'Remarks not saved: %s',
+    'Bemerkung geändert, sie wird mit „Speichern unter…“ gespeichert.':
+        'Remark changed, it is saved with “Save as…”.',
     'Zeit [s]': 'Time [s]',
     'Kanal': 'Channel',
     'Nachricht': 'Message',
