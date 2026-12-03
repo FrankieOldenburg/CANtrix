@@ -496,7 +496,7 @@ class ShellyDialog(object):
         self.device_report = info['report_thr']
         if info['mode_ok']:
             values = ', '.join('%s = %s' % (key, info['values'][key]) for key, *_ in PINS if key in info['values'])
-            set_text(self.device_status, '%s · Firmware %s · Analog-Add-on 0–30 V bereit · %s',
+            set_text(self.device_status, '%s · Firmware %s · Analog-Add-on 0–30 V bereit\n%s',
                      info['id'], info['version'], values)
             self.setup_button.state(['disabled'])
         else:

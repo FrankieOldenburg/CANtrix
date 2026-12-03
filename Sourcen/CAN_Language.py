@@ -1006,7 +1006,7 @@ EN = {
     'ELM327 kann hier keine CAN-Frames ohne Nutzdaten senden.': 'ELM327 cannot send empty CAN data frames here.',
     'Verbunden: %s · %s · Rechner-Zeitstempel': 'Connected: %s · %s · host timestamps',
     'Vector I/O Configuration': 'Vector I/O Configuration',
-    '%s · Firmware %s · Analog-Add-on 0–30 V bereit · %s': '%s · firmware %s · analog add-on 0–30 V ready · %s',
+    '%s · Firmware %s · Analog-Add-on 0–30 V bereit\n%s': '%s · firmware %s · analog add-on 0–30 V ready\n%s',
     '%s · Firmware %s · Modus %s: nicht für das Analog-Add-on eingerichtet („Pill einrichten“)': '%s · firmware %s · mode %s: not set up for the analog add-on ("Set up Pill")',
     'Analogeingang 0–30 V': 'Analog input 0–30 V',
     'Bitte die IP-Adresse oder den Hostnamen der Pill eingeben.': 'Please enter the IP address or host name of the Pill.',
