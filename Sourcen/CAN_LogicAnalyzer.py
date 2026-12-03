@@ -32,10 +32,12 @@ from CAN_Common import ask_save_path, C, Theme, apply_appearance, attach_dialog,
     icon_line, initial_geometry, window_geometry
 from CAN_LogicExport import export as export_environment, is_valid_name, parse_start, start_text, variable_name
 from CAN_Language import language, set_text, tr
+from CAN_LogicRange import BINS as RANGE_BINS, choose_range
 from CAN_LogicTrigger import Trigger, TriggerDialog
 from CAN_SigrokPico import ANALOG, DIGITAL, PicoRecording, analog_limit, list_ports, write_sigrok
 from CAN_Saleae import ANALOG as SALEAE_ANALOG, AUTO_RATE as SALEAE_AUTO_RATE, DIGITAL as SALEAE_DIGITAL, \
-    DIGITAL_RATES as SALEAE_RATES, THRESHOLDS, SaleaeRecording, is_export, read_export
+    DIGITAL_RATES as SALEAE_RATES, THRESHOLDS, SaleaeRecording, activity, finish, is_export, load_channels, \
+    range_info
 
 BITRATES = [10000, 20000, 50000, 100000, 125000, 250000, 500000, 800000, 1000000]
 DATA_BITRATES = [1000000, 2000000, 4000000, 5000000, 8000000]
@@ -1004,8 +1006,9 @@ if tk is not None:
 
         def open_file(self):
             path = filedialog.askopenfilename(parent=self.root, title=tr('Aufzeichnung öffnen'),
-                                              filetypes=[(tr('Aufzeichnungen'), ('*.sr', '*.bin', '*.csv')),
+                                              filetypes=[(tr('Aufzeichnungen'), ('*.sr', '*.sal', '*.bin', '*.csv')),
                                                          (tr('Sigrok-Aufzeichnung'), '*.sr'),
+                                                         (tr('Logic-2-Aufzeichnung (Saleae)'), '*.sal'),
                                                          (tr('Logic-2-Export (Saleae)'), ('*.bin', '*.csv')),
                                                          (tr('Alle Dateien'), '*')])
             if path:
@@ -1033,9 +1036,10 @@ if tk is not None:
                 return
             set_text(self.status, 'Gespeichert: %s', path)
 
-        def load(self, path, start=None):
+        def load(self, path, start=None, window=None, loaded=None):
             """Read a Sigrok file and decode it (in the background). start: Unix time of the first sample, if
-            known (recordings); otherwise it is estimated from the file time."""
+            known (recordings); otherwise it is estimated from the file time. A Logic 2 capture or export too long
+            for the memory asks for the range first (window: the chosen one, loaded: its channels)."""
             self.job += 1
             job = self.job
             self.busy = True
@@ -1045,7 +1049,14 @@ if tk is not None:
             def work():
                 try:
                     if is_export(path):  # Logic 2 (Saleae): the whole export, on one sample grid
-                        data = read_export(path)
+                        source = loaded if loaded is not None else load_channels(path)
+                        if loaded is None:
+                            info = range_info(source)
+                            if info is not None:  # too long: the range dialog decides (GUI thread)
+                                rows = activity(source, info['begin'], info['end'], RANGE_BINS)
+                                self.queue.put(('range', job, (path, start, source, info, rows)))
+                                return
+                        data = finish(source, window)
                         data['digital'] = [(('%s %s' % (name, data['labels'].get(name, ''))).strip(), levels)
                                            for name, levels in data['digital']]
                         data['analog'] = [(('%s %s' % (name, data['labels'].get(name, ''))).strip(), values)
@@ -1063,16 +1074,28 @@ if tk is not None:
                                'labels': labels,
                                'samples': max(len(entry[1]) for entry in digital + analog),
                                'name': os.path.basename(path),
-                               'notes': [tr('Die Aufzeichnung wurde gekürzt (zu viele Daten).')]
-                               if data.get('truncated') else []}
-                    capture['start_known'] = start is not None  # else: the file was written at the end
-                    capture['start'] = start if start is not None else \
+                               'notes': list(data.get('notes', [])) +
+                               ([tr('Die Aufzeichnung wurde gekürzt (zu viele Daten).')]
+                                if data.get('truncated') else [])}
+                    begin = start if start is not None else data.get('start')  # .sal: its start time
+                    capture['start_known'] = begin is not None  # else: the file was written at the end
+                    capture['start'] = begin if begin is not None else \
                         os.path.getmtime(path) - capture['samples'] / float(data['rate'])
                     self.queue.put(('capture', job, capture))
                 except Exception as error:
                     self.queue.put(('error', job, str(error)))
             threading.Thread(target=work, daemon=True).start()
             self._poll()
+
+        def _choose_range(self, path, start, loaded, info, rows):
+            """A capture too long for the memory: which part is loaded."""
+            window = choose_range(self.root, info, rows, os.path.basename(path))
+            if window is None:
+                self.busy = False
+                self._update_buttons()
+                set_text(self.status, 'Laden abgebrochen: %s', path)
+                return
+            self.load(path, start, window, loaded)
 
         def _start_decode(self):
             self.decode_job = None
@@ -1170,6 +1193,8 @@ if tk is not None:
                     self._start_decode()
                     if payload.get('notes'):
                         messagebox.showwarning('Logic Analyzer', '\n\n'.join(payload['notes']), parent=self.root)
+                elif kind == 'range':
+                    self.root.after_idle(lambda payload=payload: self._choose_range(*payload))
                 elif kind == 'decoded':
                     self.decoded = payload
                     self.busy = False

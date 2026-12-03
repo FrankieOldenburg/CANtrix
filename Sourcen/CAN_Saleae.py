@@ -13,6 +13,19 @@ mehrere Abschnitte (uint64 Anzahl): digital je Abschnitt uint32 Anfangszustand, 
 double Ende, uint64 Anzahl, double[] Zeiten; analog je Abschnitt double Beginn, double Triggerzeit, double Abtastrate,
 int64 Downsample, uint64 Anzahl, float[] Volt.
 
+Gespeicherte Aufzeichnungen von Logic 2 (`.sal`, `read_sal`): ZIP mit `meta.json` (Version 15: Abtastrate in
+captureSettings.connectedDevice.settings.sampleRate.digital, Beginn in captureStartTime, Kanalnamen in
+rowsSettings, Dateien in binData) und je Kanal `digital-N.bin`/`analog-N.bin`. Das Format ist von Saleae nicht
+dokumentiert und kann sich ändern; die digitalen Dateien wurden an einer Aufnahme eines Logic Pro 8 (Logic 2,
+meta.json Version 15) nachvollzogen: Kopf `<SALEAE>`, int32 Version 1, int32 Typ 100, danach (ungepackt) uint8,
+double Abtastrate, int64 Beginn in ms, double Bruchteil in ms. Dann Blöcke: uint32 Anfangspegel, uint64 erster und
+uint64 letzter Abtastwert + 1, uint64 Nennlänge, uint64 Abtastrate, uint64 (1), uint64 Anzahl Bytes, RLE-Bytes, danach
+Verwaltungsdaten (Index für die Anzeige). RLE: je Lauf ein Wert = Länge − 1, Big-Endian in 6 Bits im ersten Byte
+(Bit 6: es folgen weitere Bytes, Bit 7: Rohdaten, kommt nicht vor) und 7 Bits in jedem weiteren (Bit 7: es folgen
+weitere); jeder Lauf wechselt den Pegel. Die Blöcke werden über die Abtastrate gesucht und nur übernommen, wenn sie
+lückenlos anschließen und ihre Läufe genau ihre Länge ergeben. Analoge Kanäle und unbekannte Versionen liest Logic 2
+selbst über die Automation (`load_capture` + Export), falls es läuft.
+
 Aufzeichnen braucht das Paket `logic2-automation` (erst bei Bedarf importiert) und ein laufendes Logic 2 mit
 eingeschalteter Automation (Port 10430). Nur gegen eine nachgebildete Automation-Schnittstelle geprüft.
 """
@@ -74,6 +87,10 @@ class Analog(object):
         return max(wave[1] for wave in self.waves)
 
 
+class EmptyChannel(ValueError):
+    """A channel file without any data (e.g. an enabled channel that was not recorded): skipped."""
+
+
 def _floats(data, offset, count, code):
     values = array(code)
     size = values.itemsize
@@ -110,7 +127,7 @@ def read_binary(path, name=None):
                     times, offset = _floats(data, offset + 36, count, 'd')
                     chunks.append((state & 1, begin, end, times, rate or None))
             if not chunks:
-                raise ValueError(tr('Die Saleae-Datei enthält keine Messdaten.'))
+                raise EmptyChannel(tr('Die Saleae-Datei enthält keine Messdaten.'))
             return Digital(name or 'D', chunks)
         waves = []
         if version == 0:
@@ -126,7 +143,7 @@ def read_binary(path, name=None):
                 waves.append((begin, rate / float(downsample or 1), values))
         waves = [wave for wave in waves if len(wave[2]) and wave[1] > 0]
         if not waves:
-            raise ValueError(tr('Die Saleae-Datei enthält keine Messdaten.'))
+            raise EmptyChannel(tr('Die Saleae-Datei enthält keine Messdaten.'))
         return Analog(name or 'A', waves)
     except struct.error:
         raise ValueError(tr('Die Saleae-Datei ist unvollständig.'))
@@ -142,15 +159,235 @@ def binary_files(folder):
     return found
 
 
-def read_binary_export(folder, rate=None):
-    """All channel files of a binary export folder, combined (see combine)."""
+def _binary_channels(folder):
+    """All channel files of a binary export folder: Digital/Analog channels."""
     files = binary_files(folder)
     if not files:
         raise ValueError(tr('Im Ordner liegen keine Saleae-Exportdateien (digital_N.bin, analog_N.bin).'))
+    return _read_channel_files(files)
+
+
+def _read_channel_files(files):
+    """Channels of binary export files {(kind, number): path}; empty channel files are skipped."""
     channels = []
     for (kind, number), path in sorted(files.items(), key=lambda item: (item[0][0] != 'analog', item[0][1])):
-        channels.append(read_binary(path, ('D%d' if kind == 'digital' else 'A%d') % number))
-    return combine(channels, rate)
+        try:
+            channels.append(read_binary(path, ('D%d' if kind == 'digital' else 'A%d') % number))
+        except EmptyChannel:
+            continue
+    if not channels:
+        raise ValueError(tr('Die Saleae-Datei enthält keine Messdaten.'))
+    return channels
+
+
+def read_binary_export(folder, rate=None):
+    """All channel files of a binary export folder, combined (see combine)."""
+    return combine(_binary_channels(folder), rate)
+
+
+# ---------------------------------------------------------------- Logic 2 capture (.sal)
+
+SAL_VERSION = 1
+SAL_DIGITAL = 100   # type of a digital channel file inside a .sal
+KINDS = {'digital': 'D', 'analog': 'A'}
+
+
+class SalFormatError(ValueError):
+    """A .sal part this reader does not understand (Logic 2 may read it through the automation)."""
+
+
+def _sal_runs(data, offset, size):
+    """Run lengths (samples) of the RLE bytes data[offset:offset + size]."""
+    runs = []
+    position, stop = offset, offset + size
+    while position < stop:
+        byte = data[position]
+        position += 1
+        if byte & 0x80:
+            raise SalFormatError('raw entry')
+        value = byte & 0x3F
+        more = byte & 0x40
+        while more:
+            if position >= stop:
+                raise SalFormatError('truncated run')
+            byte = data[position]
+            position += 1
+            value = (value << 7) | (byte & 0x7F)
+            more = byte & 0x80
+        runs.append(value + 1)
+    return runs
+
+
+def read_sal_digital(data, name):
+    """One digital channel file of a .sal: Digital with one chunk (transition times from the capture start)."""
+    if data[:8] != MAGIC or len(data) < 41:
+        raise SalFormatError('header')
+    version, kind = struct.unpack_from('<ii', data, 8)
+    if version != SAL_VERSION or kind != SAL_DIGITAL:
+        raise SalFormatError('version %d, type %d' % (version, kind))
+    (rate,) = struct.unpack_from('<d', data, 17)
+    if not rate > 0:
+        raise SalFormatError('sample rate')
+    marker = struct.pack('<Q', int(round(rate)))
+    times = array('d')
+    initial = None
+    level = None
+    expected = 0
+    search = 41
+    while True:
+        found = data.find(marker, search)
+        if found < 0:
+            break
+        search = found + 1
+        if found < 28 or found + 32 > len(data):
+            continue
+        state, first, last, _nominal = struct.unpack_from('<IQQQ', data, found - 28)
+        _one, size = struct.unpack_from('<QQ', data, found + 8)
+        if first != expected or last <= first or state > 1 or found + 24 + size > len(data):
+            continue
+        try:
+            runs = _sal_runs(data, found + 24, size)
+        except SalFormatError:
+            continue
+        if sum(runs) != last - first:
+            continue
+        if initial is None:
+            initial = level = state
+        elif state != level:  # transition exactly at the start of the block
+            times.append(first / rate)
+            level = state
+        position = first
+        for run in runs[:-1]:
+            position += run
+            times.append(position / rate)
+            level ^= 1
+        expected = last
+        search = found + 24 + size
+    if initial is None:
+        raise SalFormatError('no blocks')
+    return Digital(name, [(initial, 0.0, expected / rate, times, rate)])
+
+
+def _sal_meta(archive):
+    import json
+    names = [name for name in archive.namelist() if name.replace('\\', '/').split('/')[-1].lower() == 'meta.json']
+    try:
+        meta = json.loads(archive.read(min(names, key=len)).decode('utf-8-sig'))
+    except (KeyError, ValueError):
+        raise ValueError(tr('Keine Aufzeichnung von Logic 2 (meta.json fehlt).'))
+    if not isinstance(meta, dict):
+        raise ValueError(tr('Keine Aufzeichnung von Logic 2 (meta.json fehlt).'))
+    data = meta.get('data') or {}
+    settings = ((data.get('captureSettings') or {}).get('connectedDevice') or {}).get('settings') or {}
+    rate = (settings.get('sampleRate') or {}).get('digital')
+    stamp = data.get('captureStartTime') or {}
+    start = None
+    if stamp.get('unixTimeMilliseconds'):
+        start = (stamp['unixTimeMilliseconds'] + (stamp.get('fractionalMilliseconds') or 0.0)) / 1000.0
+    labels = {}
+    for row in data.get('rowsSettings') or []:
+        channel = row.get('channel') or {}
+        prefix = KINDS.get(str(channel.get('type', '')).lower())
+        number = channel.get('deviceChannel')
+        label = (row.get('name') or '').strip()
+        if prefix and isinstance(number, int) and label and label != 'Channel %d' % number:
+            labels['%s%d' % (prefix, number)] = label
+    # channel files: from binData, else (or in addition) by their names in the archive
+    members = {name.replace('\\', '/').lstrip('./').lower(): name for name in archive.namelist()}
+    files = {}
+    for entry in meta.get('binData') or []:
+        if not isinstance(entry, dict):
+            continue
+        prefix = KINDS.get(str(entry.get('type', '')).lower())
+        member = members.get(str(entry.get('file', '')).replace('\\', '/').lstrip('./').lower())
+        if prefix and isinstance(entry.get('index'), int) and member:
+            files[(prefix, entry['index'])] = member
+    for lower, member in members.items():
+        match = re.fullmatch(r'(?:.*/)?(digital|analog)[-_ ]?(\d+)\.bin', lower)
+        if match:
+            files.setdefault((KINDS[match.group(1)], int(match.group(2))), member)
+    return {'rate': rate, 'start': start, 'labels': labels, 'name': data.get('name'),
+            'files': [(prefix, number, member) for (prefix, number), member in sorted(files.items())],
+            'version': meta.get('version'), 'members': sorted(archive.namelist())}
+
+
+def _sal_through_logic2(path, digital, analog):
+    """The capture opened by Logic 2 and exported as binary files (all channels): Digital/Analog channels."""
+    automation = _automation()
+    try:
+        manager = automation.Manager.connect(port=AUTOMATION_PORT, connect_timeout_seconds=5.0)
+    except Exception as error:
+        raise RuntimeError(tr('Keine Verbindung zu Logic 2 (%s). Logic 2 starten und unter "Preferences" die '
+                              'Automation einschalten (Port %d).') % (_text(error), AUTOMATION_PORT))
+    folder = tempfile.mkdtemp(prefix='cansaleae')
+    capture = None
+    try:
+        capture = manager.load_capture(os.path.abspath(path))
+        capture.export_raw_data_binary(folder, digital_channels=digital, analog_channels=analog)
+        files = binary_files(folder)
+        if not files:
+            raise RuntimeError(tr('Logic 2 hat keine Messdaten exportiert.'))
+        return _read_channel_files(files)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+        for action in ((capture.close if capture is not None else None), manager.close):
+            if action is not None:
+                try:
+                    action()
+                except Exception:
+                    pass
+
+
+def _sal_channels(path):
+    """Channels of a capture saved by Logic 2 (.sal): {'channels', 'rate', 'labels', 'start', 'notes'}.
+    Digital channels are read directly; analog channels (format unknown) and unknown versions through Logic 2."""
+    import zipfile
+    try:
+        archive = zipfile.ZipFile(path)
+    except (zipfile.BadZipFile, OSError) as error:
+        raise ValueError(tr('Keine Aufzeichnung von Logic 2: %s') % _text(error))
+    notes = []
+    with archive:
+        meta = _sal_meta(archive)
+        digital_files = [entry for entry in meta['files'] if entry[0] == 'D']
+        analog_files = [entry for entry in meta['files'] if entry[0] == 'A']
+        if not meta['files']:
+            raise ValueError(tr('In der Logic-2-Aufzeichnung stehen keine Kanaldateien (meta.json Version %s, '
+                                'Inhalt: %s).') % (meta['version'], ', '.join(meta['members'][:20])))
+        channels, problem, failed = [], None, []
+        for _prefix, number, name in digital_files:
+            try:
+                channels.append(read_sal_digital(archive.read(name), 'D%d' % number))
+            except (SalFormatError, KeyError, struct.error) as error:
+                problem = error
+                failed.append('D%d (%s)' % (number, _text(error)))
+    if problem is not None or analog_files:
+        try:
+            channels = _sal_through_logic2(path, [entry[1] for entry in digital_files],
+                                           [entry[1] for entry in analog_files])
+        except Exception as error:
+            if not channels:
+                raise ValueError(tr('Diese Logic-2-Aufzeichnung kann CANtrix nicht selbst lesen; über Logic 2 '
+                                    'ging es auch nicht: %s') % _text(error) +
+                                 ('\n\n' + tr('Nicht lesbar: %s') % ', '.join(failed) if failed else ''))
+            if failed:
+                notes.append(tr('Diese Kanäle fehlen: %s. Logic 2 war nicht erreichbar (%s).')
+                             % (', '.join(failed), _text(error)))
+            if analog_files:
+                notes.append(tr('Die analogen Kanäle fehlen: sie lassen sich nur über Logic 2 lesen (%s).')
+                             % _text(error))
+    if not channels:
+        raise ValueError(tr('Die Saleae-Datei enthält keine Messdaten.'))
+    return {'channels': channels, 'rate': meta['rate'], 'labels': meta['labels'], 'start': meta['start'],
+            'notes': notes}
+
+
+def read_sal(path, rate=None, window=None):
+    """A capture saved by Logic 2 (.sal): like combine, plus 'labels', 'start' (Unix time) and 'notes'."""
+    loaded = _sal_channels(path)
+    if rate:
+        loaded['rate'] = rate
+    return finish(loaded, window)
 
 
 # ---------------------------------------------------------------- CSV export
@@ -169,8 +406,9 @@ def _channel_names(headers, prefix):
     return result
 
 
-def read_csv_export(path, rate=None):
-    """digital.csv and/or analog.csv of Logic 2 (the other one is taken from the same folder if it is there)."""
+def _csv_channels(path):
+    """digital.csv and/or analog.csv of Logic 2 (the other one is taken from the same folder if it is there):
+    (channels, labels)."""
     folder = os.path.dirname(path)
     paths = [path]
     for other in ('digital.csv', 'analog.csv'):
@@ -183,6 +421,12 @@ def read_csv_export(path, rate=None):
         found, found_labels = _read_csv(current)
         channels += found
         labels.update(found_labels)
+    return channels, labels
+
+
+def read_csv_export(path, rate=None):
+    """digital.csv and/or analog.csv of Logic 2, combined (see combine) with 'labels'."""
+    channels, labels = _csv_channels(path)
     result = combine(channels, rate)
     result['labels'] = labels
     return result
@@ -296,6 +540,14 @@ def _resample(channel, start, rate, count):
     """Volts of an Analog on the sample grid (each value holds until the next one)."""
     out = array('f', bytes(4 * count))
     for begin, source_rate, values in sorted(channel.waves, key=lambda wave: wave[0]):
+        if begin < start:  # the window starts inside the waveform: drop the values before it
+            skip = int(round((start - begin) * source_rate))
+            if skip >= len(values):
+                if len(values):
+                    out[0:count] = array('f', [values[-1]]) * count
+                continue
+            values = values[skip:]
+            begin += skip / float(source_rate)
         first = max(0, min(count, int(round((begin - start) * rate))))
         factor = rate / source_rate
         length = min(count - first, int(round(len(values) * factor)))
@@ -320,9 +572,10 @@ def _resample(channel, start, rate, count):
     return out
 
 
-def combine(channels, rate=None):
-    """Digital and Analog channels on one sample grid like in a Sigrok file: {'rate', 'digital': [(name, levels)],
-    'analog': [(name, array 'f')], 'truncated'}. rate: known digital sample rate (else from the data)."""
+def grid(channels, rate=None, duration=None):
+    """Common sample grid of the channels: {'rate', 'begin', 'end', 'limit' (samples that fit into memory)}.
+    rate: known digital sample rate (else from the data); duration: length of the part to be shown (for the
+    choice of a grid rate when the channels bring none)."""
     digital = [channel for channel in channels if isinstance(channel, Digital)]
     analog = [channel for channel in channels if isinstance(channel, Analog)]
     if not digital and not analog:
@@ -333,7 +586,8 @@ def combine(channels, rate=None):
             rates += [chunk[4] for chunk in channel.chunks if chunk[4]]
     start = min(channel.begin() for channel in digital + analog)
     end = max(channel.end() for channel in digital + analog)
-    duration = max(end - start, 0.0)
+    if duration is None:
+        duration = max(end - start, 0.0)
     width = len(digital) + 4 * len(analog)
     limit = min(MAX_SAMPLES, MAX_BYTES // max(1, width))
     if digital and not rates:  # all transitions together, so every channel lies on the grid
@@ -346,27 +600,130 @@ def combine(channels, rate=None):
             rates.append(found * factor)
     rates += [channel.rate() for channel in analog]
     common = max(rates) if rates else (int(min(1000000, 1000000 / duration)) if duration > 0 else 1000)
-    common = max(1, int(round(common)))
-    count = int(round(duration * common)) + 1
-    truncated = count > limit
-    count = min(count, limit)
-    return {'rate': common, 'truncated': truncated,
+    return {'rate': max(1, int(round(common))), 'begin': start, 'end': end, 'limit': limit}
+
+
+def combine(channels, rate=None, window=None):
+    """Digital and Analog channels on one sample grid like in a Sigrok file: {'rate', 'digital': [(name, levels)],
+    'analog': [(name, array 'f')], 'truncated', 'begin'}. rate: known digital sample rate (else from the data);
+    window: (begin, end) in the time of the channels, else everything (cut at the memory limit)."""
+    digital = [channel for channel in channels if isinstance(channel, Digital)]
+    analog = [channel for channel in channels if isinstance(channel, Analog)]
+    info = grid(channels, rate, None if window is None else max(window[1] - window[0], 0.0))
+    common, start, end = info['rate'], info['begin'], info['end']
+    if window is not None:
+        start = min(max(window[0], start), end)
+        end = max(min(window[1], end), start)
+    count = int(round((end - start) * common)) + 1
+    truncated = count > info['limit']
+    count = min(count, info['limit'])
+    return {'rate': common, 'truncated': truncated, 'begin': start,
             'digital': [(channel.name, _levels(channel, start, common, count)) for channel in digital],
             'analog': [(channel.name, _resample(channel, start, common, count)) for channel in analog]}
 
 
-def read_export(path, rate=None):
-    """A Logic 2 export chosen in the file dialog: a .bin file (the whole folder is read) or a .csv file."""
-    if path.lower().endswith('.csv'):
-        return read_csv_export(path, rate)
-    result = read_binary_export(os.path.dirname(path) or '.', rate)
-    result['labels'] = {}
+# ---------------------------------------------------------------- loading in two steps (with a chosen range)
+
+def load_channels(path, rate=None):
+    """A Logic 2 capture (.sal) or export, not yet on a sample grid: {'channels', 'rate', 'labels', 'start'
+    (Unix time of the time 0 of the channels, or None), 'notes'}. Cheap: digital channels are edge times."""
+    lower = path.lower()
+    if lower.endswith('.sal'):
+        loaded = _sal_channels(path)
+        if rate:
+            loaded['rate'] = rate
+        return loaded
+    if lower.endswith('.csv'):
+        channels, labels = _csv_channels(path)
+    else:
+        channels, labels = _binary_channels(os.path.dirname(path) or '.'), {}
+    return {'channels': channels, 'rate': rate, 'labels': labels, 'start': None, 'notes': []}
+
+
+def _first_edge(channels):
+    firsts = [chunk[3][0] for channel in channels if isinstance(channel, Digital)
+              for chunk in channel.chunks if len(chunk[3])]
+    return min(firsts) if firsts else None
+
+
+def range_info(loaded):
+    """None when the whole capture fits into memory, else what the range dialog needs: {'begin', 'end',
+    'rate', 'longest' (seconds that fit), 'first' (first edge or None), 'start' (Unix time of time 0)}."""
+    channels = loaded['channels']
+    info = grid(channels, loaded['rate'])
+    if (info['end'] - info['begin']) * info['rate'] + 1 <= info['limit']:
+        return None
+    longest = (info['limit'] - 1) / float(info['rate'])
+    # the rate may depend on the length (exports without a rate): take the one for the longest part
+    info = grid(channels, loaded['rate'], longest)
+    longest = (info['limit'] - 1) / float(info['rate'])
+    return {'begin': info['begin'], 'end': info['end'], 'rate': info['rate'], 'longest': longest,
+            'first': _first_edge(channels), 'start': loaded['start']}
+
+
+def activity(loaded, begin, end, bins):
+    """Overview for the range dialog: [(name, label, [share 0..1 per bin])]: digital channels by the number of
+    edges per bin (logarithmic), analog ones by the spread of the values per bin; each row scaled to its largest bin."""
+    span = max(end - begin, 1e-12)
+    rows = []
+    for channel in loaded['channels']:
+        counts = [0.0] * bins
+        if isinstance(channel, Digital):
+            for chunk in channel.chunks:
+                for time in chunk[3]:
+                    index = int((time - begin) / span * bins)
+                    if 0 <= index < bins:
+                        counts[index] += 1
+        else:
+            low = [None] * bins
+            high = [None] * bins
+            for wave_begin, wave_rate, values in channel.waves:
+                step = max(1, len(values) // 200000)
+                for position in range(0, len(values), step):
+                    index = int((wave_begin + position / wave_rate - begin) / span * bins)
+                    if 0 <= index < bins:
+                        value = values[position]
+                        if low[index] is None or value < low[index]:
+                            low[index] = value
+                        if high[index] is None or value > high[index]:
+                            high[index] = value
+            counts = [0.0 if a is None else b - a for a, b in zip(low, high)]
+        if isinstance(channel, Digital):  # logarithmic, so that single edges stay visible next to bursts
+            counts = [math.log1p(value) for value in counts]
+        largest = max(counts) or 1.0
+        rows.append((channel.name, loaded['labels'].get(channel.name, ''), [value / largest for value in counts]))
+    return rows
+
+
+def finish(loaded, window=None):
+    """The loaded channels on one sample grid (see combine), plus 'labels', 'start' (Unix time of the first sample
+    or None) and 'notes'. Without window a capture too long for the memory starts shortly before its first edge."""
+    channels, rate = loaded['channels'], loaded['rate']
+    notes = list(loaded['notes'])
+    if window is None:
+        info = range_info(loaded)
+        first = info and info['first']
+        if info and first is not None and first - 0.001 > info['begin']:
+            cut = math.floor((first - 0.001) * info['rate']) / info['rate']  # 1 ms before, on the sample grid
+            window = (cut, info['end'])
+            notes.append(tr('Die Aufzeichnung ist zu lang für den Speicher: die ersten %s s ohne Flanken wurden '
+                            'übersprungen.') % ('%.3f' % (cut - info['begin'])).replace('.', ','))
+    result = combine(channels, rate, window)
+    result['labels'] = loaded['labels']
+    result['start'] = None if loaded['start'] is None else loaded['start'] + result['begin']
+    result['notes'] = notes
     return result
+
+
+def read_export(path, rate=None, window=None):
+    """A Logic 2 export or capture chosen in the file dialog: a .bin file (the whole folder is read), a .csv file
+    or a .sal capture; see finish."""
+    return finish(load_channels(path, rate), window)
 
 
 def is_export(path):
     name = os.path.basename(path).lower()
-    return name.endswith('.csv') or re.fullmatch(r'(digital|analog)_\d+\.bin', name) is not None
+    return name.endswith(('.csv', '.sal')) or re.fullmatch(r'(digital|analog)_\d+\.bin', name) is not None
 
 
 def export_to_sigrok(source, path, rate=None):
@@ -376,7 +733,8 @@ def export_to_sigrok(source, path, rate=None):
     full = lambda name: ('%s %s' % (name, labels.get(name, ''))).strip()
     write_sigrok(path, data['rate'], [(full(name), levels) for name, levels in data['digital']],
                  [(full(name), values) for name, values in data['analog']])
-    return [tr('Die Aufzeichnung wurde gekürzt (zu viele Daten).')] if data['truncated'] else []
+    return data.get('notes', []) + ([tr('Die Aufzeichnung wurde gekürzt (zu viele Daten).')]
+                                    if data['truncated'] else [])
 
 
 # ---------------------------------------------------------------- recording
