@@ -36,14 +36,23 @@
     "main": {
       "geometry": "1920x1106+0+39"
     },
+    "status": {
+      "dock": {
+        "x": 13,
+        "y": 0,
+        "width": 1038,
+        "height": 523,
+        "maximized": false
+      }
+    },
     "trace_viewer": {
       "open": true,
       "settings": {
         "geometry": ""
       },
       "dock": {
-        "x": 70,
-        "y": 257,
+        "x": 69,
+        "y": 336,
         "width": 1537,
         "height": 568,
         "maximized": false
@@ -66,6 +75,7 @@
         "showErrors": false,
         "showDescription": true,
         "showDebugger": false,
+        "showRemarks": true,
         "debugger": {
           "host": "localhost",
           "port": 20000,
@@ -83,6 +93,7 @@
             "showEnvironment": true,
             "showErrors": false,
             "showDescription": true,
+            "showRemarks": true,
             "showDebugger": false,
             "tracePage": 0,
             "traceFilter": "",
@@ -176,161 +187,6 @@
             "zoomAxis": "x"
           }
         ]
-      }
-    },
-    "graph_viewer": {
-      "open": true,
-      "settings": {
-        "geometry": ""
-      },
-      "dock": {
-        "x": 70,
-        "y": 257,
-        "width": 1537,
-        "height": 568,
-        "maximized": false
-      },
-      "view": {
-        "mode": "chronological",
-        "selectedSignals": [],
-        "xRange": [
-          0.001349,
-          59.981383
-        ],
-        "yRange": null,
-        "cursorTime": null,
-        "tracePage": 0,
-        "traceFilter": "",
-        "signalFilter": "",
-        "absoluteTime": false,
-        "zoomAxis": "x",
-        "showEnvironment": true,
-        "showErrors": false,
-        "showDescription": true,
-        "showDebugger": false,
-        "debugger": {
-          "host": "localhost",
-          "port": 20000,
-          "variables": "",
-          "interval": 100
-        },
-        "secondCursor": false,
-        "cursor2Time": null,
-        "showErrorValues": false,
-        "traceIndex": 0,
-        "traces": [
-          {
-            "mode": "chronological",
-            "absoluteTime": false,
-            "showEnvironment": true,
-            "showErrors": false,
-            "showDescription": true,
-            "showDebugger": false,
-            "tracePage": 0,
-            "traceFilter": "",
-            "hidden": []
-          },
-          {
-            "mode": "chronological",
-            "absoluteTime": false,
-            "showEnvironment": false,
-            "showErrors": false,
-            "tracePage": 0,
-            "traceFilter": "",
-            "hidden": []
-          },
-          {
-            "mode": "chronological",
-            "absoluteTime": false,
-            "showEnvironment": false,
-            "showErrors": false,
-            "tracePage": 0,
-            "traceFilter": "",
-            "hidden": []
-          },
-          {
-            "mode": "chronological",
-            "absoluteTime": false,
-            "showEnvironment": false,
-            "showErrors": false,
-            "tracePage": 0,
-            "traceFilter": "",
-            "hidden": []
-          },
-          {
-            "mode": "chronological",
-            "absoluteTime": false,
-            "showEnvironment": false,
-            "showErrors": false,
-            "tracePage": 0,
-            "traceFilter": "",
-            "hidden": []
-          }
-        ],
-        "graphIndex": 0,
-        "graphs": [
-          {
-            "selectedSignals": [],
-            "xRange": [
-              0.001349,
-              59.981383
-            ],
-            "yRange": null,
-            "cursorTime": null,
-            "secondCursor": false,
-            "cursor2Time": null,
-            "zoomAxis": "x"
-          },
-          {
-            "selectedSignals": [],
-            "xRange": null,
-            "yRange": null,
-            "cursorTime": null,
-            "secondCursor": false,
-            "cursor2Time": null,
-            "zoomAxis": "x"
-          },
-          {
-            "selectedSignals": [],
-            "xRange": null,
-            "yRange": null,
-            "cursorTime": null,
-            "secondCursor": false,
-            "cursor2Time": null,
-            "zoomAxis": "x"
-          },
-          {
-            "selectedSignals": [],
-            "xRange": null,
-            "yRange": null,
-            "cursorTime": null,
-            "secondCursor": false,
-            "cursor2Time": null,
-            "zoomAxis": "x"
-          },
-          {
-            "selectedSignals": [],
-            "xRange": null,
-            "yRange": null,
-            "cursorTime": null,
-            "secondCursor": false,
-            "cursor2Time": null,
-            "zoomAxis": "x"
-          }
-        ]
-      }
-    },
-    "generator": {
-      "open": true,
-      "settings": {
-        "geometry": ""
-      },
-      "dock": {
-        "x": 378,
-        "y": 531,
-        "width": 1294,
-        "height": 376,
-        "maximized": false
       }
     },
     "panel_viewer": {
