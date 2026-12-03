@@ -1,5 +1,15 @@
 {
   "vector_io": null,
+  "shelly": {
+    "host": "192.168.178.80",
+    "report_thr": 0.05,
+    "pins": {
+      "AIN": "IO_Pill_AIN",
+      "DIN1": "IO_Pill_DIN1",
+      "DIN2": "IO_Pill_DIN2"
+    },
+    "database": "Database/Shelly/Shelly-Pill-Demo_config.dbc"
+  },
   "ble_variables": [],
   "format": "CANtrix",
   "version": 1,
@@ -9,6 +19,10 @@
   "databases": [
     {
       "path": "Database/Demo/demo_vehicle.dbc",
+      "channel": null
+    },
+    {
+      "path": "Database/Shelly/Shelly-Pill-Demo_config.dbc",
       "channel": null
     }
   ],
@@ -59,10 +73,13 @@
       },
       "view": {
         "mode": "chronological",
-        "selectedSignals": [],
+        "selectedSignals": [
+          "EV:IO_Pill_AIN",
+          "EV:IO_Pill_DIN1"
+        ],
         "xRange": [
-          0.001349,
-          59.981383
+          0.03068399429321289,
+          0.04719185829162598
         ],
         "yRange": null,
         "cursorTime": null,
@@ -139,10 +156,13 @@
         "graphIndex": 0,
         "graphs": [
           {
-            "selectedSignals": [],
+            "selectedSignals": [
+              "EV:IO_Pill_AIN",
+              "EV:IO_Pill_DIN1"
+            ],
             "xRange": [
-              0.001349,
-              59.981383
+              0.03068399429321289,
+              0.04719185829162598
             ],
             "yRange": null,
             "cursorTime": null,
@@ -200,6 +220,156 @@
         "width": 957,
         "height": 474,
         "maximized": false
+      }
+    },
+    "graph_viewer": {
+      "open": true,
+      "settings": {
+        "geometry": ""
+      },
+      "dock": {
+        "x": 391,
+        "y": 28,
+        "width": 1537,
+        "height": 568,
+        "maximized": false
+      },
+      "view": {
+        "mode": "chronological",
+        "selectedSignals": [
+          "EV:IO_Pill_AIN",
+          "EV:IO_Pill_DIN1"
+        ],
+        "xRange": [
+          0.03068399429321289,
+          0.04719185829162598
+        ],
+        "yRange": null,
+        "cursorTime": null,
+        "tracePage": 0,
+        "traceFilter": "",
+        "signalFilter": "",
+        "absoluteTime": false,
+        "zoomAxis": "x",
+        "showEnvironment": true,
+        "showErrors": false,
+        "showDescription": true,
+        "showDebugger": false,
+        "showRemarks": true,
+        "debugger": {
+          "host": "localhost",
+          "port": 20000,
+          "variables": "",
+          "interval": 100
+        },
+        "secondCursor": false,
+        "cursor2Time": null,
+        "showErrorValues": false,
+        "traceIndex": 0,
+        "traces": [
+          {
+            "mode": "chronological",
+            "absoluteTime": false,
+            "showEnvironment": true,
+            "showErrors": false,
+            "showDescription": true,
+            "showRemarks": true,
+            "showDebugger": false,
+            "tracePage": 0,
+            "traceFilter": "",
+            "hidden": []
+          },
+          {
+            "mode": "chronological",
+            "absoluteTime": false,
+            "showEnvironment": false,
+            "showErrors": false,
+            "tracePage": 0,
+            "traceFilter": "",
+            "hidden": []
+          },
+          {
+            "mode": "chronological",
+            "absoluteTime": false,
+            "showEnvironment": false,
+            "showErrors": false,
+            "tracePage": 0,
+            "traceFilter": "",
+            "hidden": []
+          },
+          {
+            "mode": "chronological",
+            "absoluteTime": false,
+            "showEnvironment": false,
+            "showErrors": false,
+            "tracePage": 0,
+            "traceFilter": "",
+            "hidden": []
+          },
+          {
+            "mode": "chronological",
+            "absoluteTime": false,
+            "showEnvironment": false,
+            "showErrors": false,
+            "tracePage": 0,
+            "traceFilter": "",
+            "hidden": []
+          }
+        ],
+        "graphIndex": 0,
+        "graphs": [
+          {
+            "selectedSignals": [
+              "EV:IO_Pill_AIN",
+              "EV:IO_Pill_DIN1"
+            ],
+            "xRange": [
+              0.03068399429321289,
+              0.04719185829162598
+            ],
+            "yRange": null,
+            "cursorTime": null,
+            "secondCursor": false,
+            "cursor2Time": null,
+            "zoomAxis": "x"
+          },
+          {
+            "selectedSignals": [],
+            "xRange": null,
+            "yRange": null,
+            "cursorTime": null,
+            "secondCursor": false,
+            "cursor2Time": null,
+            "zoomAxis": "x"
+          },
+          {
+            "selectedSignals": [],
+            "xRange": null,
+            "yRange": null,
+            "cursorTime": null,
+            "secondCursor": false,
+            "cursor2Time": null,
+            "zoomAxis": "x"
+          },
+          {
+            "selectedSignals": [],
+            "xRange": null,
+            "yRange": null,
+            "cursorTime": null,
+            "secondCursor": false,
+            "cursor2Time": null,
+            "zoomAxis": "x"
+          },
+          {
+            "selectedSignals": [],
+            "xRange": null,
+            "yRange": null,
+            "cursorTime": null,
+            "secondCursor": false,
+            "cursor2Time": null,
+            "zoomAxis": "x"
+          }
+        ]
       }
     }
   },
