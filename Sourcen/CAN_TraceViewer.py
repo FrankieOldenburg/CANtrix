@@ -46,7 +46,8 @@ from CAN_TraceWriters import WRITE_FORMATS, format_for_path, write_asc, write_tr
 
 MAX_TRACE_SIZE = 200 * 1024 * 1024
 GRAPH_COUNT = 5  # graph windows of the Trace Viewer (one is shown at a time)
-PAGE_SIZE = 1000
+PAGE_SIZE = 10000  # rows per page of the trace table (ttk.Treeview holds every row it shows)
+FOLLOW_PAGE_SIZE = 1000  # rows per page while recording live or playing: the table is rebuilt every 100-500 ms
 LIVE_REFRESH_MS = 500  # how often the recorded frames are shown
 MAX_LIVE_FRAMES = 100000  # older frames of a recording are dropped
 TRACE_TYPES = ('.asc', '.blf', '.mf4', '.mdf', '.trc', '.log', '.txt', '.csv', '.pcap', '.pcapng', '.vsb', '.db')
@@ -1981,7 +1982,7 @@ if tk is not None:
                     if rows:
                         self._rows_until(rows, position)  # fills the times
                         jump = min(bisect.bisect_left(self._row_times[1], position), len(rows) - 1)
-                        self.trace_page = jump // PAGE_SIZE
+                        self.trace_page = jump // self.page_size()
             self.render_trace()
             if position is not None and chronological and self.trace_tree is not None:
                 if jump is None:
@@ -2027,6 +2028,12 @@ if tk is not None:
             return '%s:%s:%d:%d' % (mode, frame.channel, frame.id,
                                     frame.line if mode == 'chronological' else index)
 
+        def page_size(self):
+            """Rows per page: fewer while the table follows a live recording or the playing (rebuilt often)."""
+            if self.live() or (self.position is not None and self.position_clips):
+                return FOLLOW_PAGE_SIZE
+            return PAGE_SIZE
+
         def render_trace(self):
             tree = self.trace_tree
             if tree is None:  # no trace window
@@ -2051,10 +2058,11 @@ if tk is not None:
                 set_text(self.trace_count, '%s Nachrichten · Kanal %s' if overview else '%s Frames · Kanal %s',
                          de_int(counted), self.channel)
             tree.heading('count', text=tr('Anzahl') if overview else '')
-            page_count = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+            size = self.page_size()
+            page_count = max(1, (total + size - 1) // size)
             self.trace_page = max(0, min(self.trace_page, page_count - 1))
-            first = self.trace_page * PAGE_SIZE
-            visible = filtered[first:first + PAGE_SIZE]
+            first = self.trace_page * size
+            visible = filtered[first:first + size]
             self.page_label.set('%s–%s / %s' % (de_int(first + 1), de_int(first + len(visible)), de_int(total))
                                 if total else '0 / 0')
             self.prev_button.state(['disabled'] if self.trace_page == 0 else ['!disabled'])
