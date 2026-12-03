@@ -926,13 +926,19 @@ if tk is not None:
             self.rules_tree.selection_remove(*self.rules_tree.selection())
             self._show_target()
 
-        def preset(self, template):
-            """Choose a target from outside (right click in the trace table)."""
+        def preset(self, template, text=None):
+            """Choose a target from outside (right click in the trace table). text: rule text taken over
+            (the remark of the row); then the focus goes to the condition, which is all that is missing."""
             self.new()
             self.target = dict(template)
             self.search.set('')
             self.fill_targets()
             self._show_target()
+            if text:
+                self.text.set(text)
+                self.set_status('Neue Regel mit der Bemerkung: Bedingung ergänzen und „Hinzufügen“ wählen.')
+                field = self.where_entry if self.target.get('kind') == 'message' else self.condition_box
+                field.focus_set()
 
         def apply(self):
             if self.target is None:

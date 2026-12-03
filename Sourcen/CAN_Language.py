@@ -1414,6 +1414,9 @@ EN = {
     'Regel': 'Rule',
     'Regel entfernt.': 'Rule removed.',
     'Regel für Bemerkung anlegen…': 'Create remark rule…',
+    'Mit Bemerkung als neue Regel übernehmen…': 'Take over as new rule with remark…',
+    'Neue Regel mit der Bemerkung: Bedingung ergänzen und „Hinzufügen“ wählen.':
+        'New rule with the remark: add the condition and choose “Add”.',
     'Regel geändert.': 'Rule changed.',
     'Regel hinzugefügt.': 'Rule added.',
     'Regeln': 'Rules',

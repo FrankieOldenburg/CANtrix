@@ -2189,6 +2189,11 @@ if tk is not None:
             if template is not None:
                 menu.add_command(label=tr('Regel für Bemerkung anlegen…'),
                                  command=lambda: self.open_rules(template))
+                remark = self.remarks.get(remark_key(self.remark_rows[remark_row]), '') \
+                    if remark_row in self.remark_rows and self.remarks else ''
+                if remark:
+                    menu.add_command(label=tr('Mit Bemerkung als neue Regel übernehmen…'),
+                                     command=lambda: self.open_rules(template, remark))
             try:
                 menu.tk_popup(event.x_root, event.y_root)
             finally:
@@ -2353,9 +2358,9 @@ if tk is not None:
             paths = self._rules_trace_paths()
             return paths[0] if paths else None
 
-        def open_rules(self, template=None):
+        def open_rules(self, template=None, text=None):
             """Button "Comment Rules": window with the rules (or bring it to the front). template: target chosen
-            with a right click in the trace table."""
+            with a right click in the trace table, text: remark of the row taken over as rule text."""
             if self.rules_window is None:
                 path = self._rules_trace_path()
                 status = ('Regeldatei: %s', rules_path(path)) if path else (
@@ -2368,7 +2373,7 @@ if tk is not None:
             else:
                 self.rules_window.lift()
             if template is not None:
-                self.rules_window.preset(template)
+                self.rules_window.preset(template, text)
 
         def _rules_closed(self):
             self.rules_window = None
