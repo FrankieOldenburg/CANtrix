@@ -147,6 +147,7 @@ Traces/Tesla/2026-04-01 06.32.41 AM.asc
 
 # Lokale Build-Kopien aus der Umbenennung
 /.legacy-builds/
+Plugins/BMW/
 Plugins/FBD6 Device Projection/localization_ipb.py
 Plugins/FBD6 Device Projection/BMW E90/BMW E90.bin
 Plugins/FBD6 Device Projection/BMW E90/BMW E90.blend
