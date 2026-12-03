@@ -1,6 +1,3 @@
-Plugins/FBD6_RangingStatistic_from_Trace/AesGcm.cin
-Plugins/FBD6_RangingStatistic_from_Trace/analyze_byte_pairs_cfg.json
-Plugins/FBD6_RangingStatistic_from_Trace/Bindingkeys.txt
 .gitignore
 
 # Python-Cache (wird beim Start automatisch erzeugt)
@@ -109,7 +106,6 @@ CLAUDE.md
 Database/BMW/MessageCatalogue_EESystem25_26KW33_CAN_FD_IPB_41_patch_20261002.arxml.arxml
 Database/BMW/MessageCatalogue_EESystem25_26KW33_CAN_FD_IPB_41_patch_20261002.dbc
 Database/BMW/MessageCatalogue_EESystem25_26KW33_CAN_FD_IPB_41.html
-Plugins/FBD6_RangingStatistic_from_Trace/analyze_box2box.py
 tests/test_cantrix_config.py
 Traces/BMW/TestTrace2_rules.json
 Database/Tesla/tesla_model3_party.dbc
