@@ -159,17 +159,7 @@ Mit dem Haken "Uhrzeit" in der Titelzeile des Trace-Bereichs zeigt die Tabelle g
 
 Mit dem Button "Beschreibung" in der Titelzeile des Trace-Bereichs zeigt die Tabelle ganz rechts eine zusätzliche Spalte "Beschreibung" mit den Kommentaren aus der Datenbasis: bei Nachrichten die Beschreibung der Nachricht, bei Signalen die des Signals, bei Umgebungsvariablen die der Variablen. Der Button ist standardmäßig aus; die Einstellung wird mit der Konfiguration gespeichert (je Trace-Fenster).
 
-Eigene Bemerkungen zu CAN-Frames und Werten von Umgebungsvariablen stehen in der Spalte "Bemerkung" direkt nach "Daten". Ein Doppelklick in diese Spalte (oder Rechtsklick > "Bemerkung bearbeiten…") öffnet ein Eingabefeld; Enter übernimmt, Escape verwirft, ein leerer Text oder "Bemerkung löschen" entfernt die Bemerkung. Das Textfeld über der Tabelle findet auch Bemerkungen. Mit dem Button "Bemerkungen" in der Titelzeile lässt sich die Spalte ausblenden (standardmäßig an, gespeichert je Trace-Fenster). Gespeichert werden die Bemerkungen mit "Speichern unter…" in einer eigenen Datei neben dem Trace: `<Name des Traces>_remarks.json` (z. B. `fahrt.asc` → `fahrt_remarks.json`; bei einem gewählten Bereich nur dessen Bemerkungen). Beim Laden eines Traces wird diese Datei mitgelesen und jede Bemerkung über Zeitstempel, ID und Kanal bzw. Name der Umgebungsvariablen wieder der richtigen Zeile zugeordnet, auch wenn der Trace in einem anderen Format gespeichert wurde. Bei einem geladenen Trace wird jede Änderung sofort in dessen Bemerkungsdatei geschrieben (bei mehreren Traces in die Datei des Traces, aus dem die Zeile stammt); Bemerkungen zu einer Live-Aufzeichnung werden erst mit "Speichern unter…" gespeichert.
-
-Automatische Bemerkungen aus Regeln: Der Button "Comment Rules" in der Werkzeugleiste des Trace-Bereichs öffnet das Fenster "CAN Trace Viewer – Comment Rules". Links wählt man eine Nachricht, ein Signal oder eine Umgebungsvariable (mit Suchfeld; Nachrichten des Traces ohne Datenbasis erscheinen unter ihrer ID), rechts legt man die Regel an, unten steht die Übersicht aller Regeln. Arten von Regeln:
-
-- Nachricht: bei jedem Empfang der Nachricht wird der Text ausgegeben.
-- Signal: der Text erscheint, wenn der Wert des Signals die Bedingung erfüllt ("jeder Wert", `==`, `!=`, `<`, `<=`, `>`, `>=`). Der Wert ist eine Zahl (physikalischer Wert, auch `0x..`) oder ein Text der Wertetabelle (verglichen mit dem Rohwert).
-- Umgebungsvariable: wie beim Signal; nicht numerische Werte nur mit `==`/`!=`.
-
-Platzhalter im Text: `%d` Wert ganzzahlig, `%f` Wert (z. B. `%.2f`), `%x`/`%X` Rohwert hexadezimal (z. B. `%04X`), `%r` Rohwert dezimal, `%s` Text der Wertetabelle bzw. Wert, `%v` Wert mit Einheit, `%u` Einheit, `%n` Name, `%m` Nachricht, `%i` ID, `%t` Zeit, `%b` Datenbytes, `%%` Prozentzeichen. Beispiel: `Fahrmodus %s (Rohwert %r)`.
-
-Die Texte der Regeln stehen in der Spalte "Bemerkung" (hinter einer eigenen Bemerkung, getrennt durch `|`) und werden vom Textfeld gefunden; sie werden bei der Anzeige berechnet und nicht in die Bemerkungsdatei geschrieben. In der Übersicht schaltet ein Klick auf das Häkchen eine Regel aus und ein; eine Zeile auswählen, ändern und "Übernehmen" bearbeitet sie. Ein Rechtsklick auf eine Zeile der Trace-Tabelle bietet "Regel für Bemerkung anlegen…" mit der Nachricht, dem Signal oder der Variablen dieser Zeile an. Gespeichert werden die Regeln bei jeder Änderung neben dem Trace in `<Name des Traces>_rules.json` (bei mehreren Traces neben jedem) und beim Laden eines Traces mitgelesen; hat ein Trace keine solche Datei, bleiben die bisherigen Regeln. "Laden…" und "Speichern unter…" im Fenster nehmen beliebige Regeldateien, z. B. um dieselben Regeln für andere Traces zu nutzen. "Speichern unter…" des Traces schreibt die Regeln mit.
+Eigene Bemerkungen zu CAN-Frames und Werten von Umgebungsvariablen stehen in der Spalte "Bemerkung" direkt nach "Daten". Ein Doppelklick in diese Spalte (oder Rechtsklick > "Bemerkung bearbeiten…") öffnet ein Eingabefeld; Enter übernimmt, Escape verwirft, ein leerer Text oder "Bemerkung löschen" entfernt die Bemerkung. Das Textfeld über der Tabelle findet auch Bemerkungen. Mit dem Button "Bemerkungen" in der Titelzeile lässt sich die Spalte ausblenden (standardmäßig an, gespeichert je Trace-Fenster). Gespeichert werden die Bemerkungen mit "Speichern unter…" in einer eigenen Datei neben dem Trace: `<Name des Traces>_remarks.json` (z. B. `fahrt.asc` → `fahrt_remarks.json`; bei einem gewählten Bereich nur dessen Bemerkungen). Beim Laden eines Traces wird diese Datei mitgelesen und jede Bemerkung über Zeitstempel, ID und Kanal bzw. Name der Umgebungsvariablen wieder der richtigen Zeile zugeordnet, auch wenn der Trace in einem anderen Format gespeichert wurde. Bei einem geladenen Trace wird jede Änderung sofort in dessen Bemerkungsdatei geschrieben (bei mehreren Traces in die Datei des Traces, aus dem die Zeile stammt); Bemerkungen zu einer Live-Aufzeichnung werden erst mit "Speichern unter…" gespeichert. Bemerkungen, die automatisch aus Regeln entstehen, beschreibt das Kapitel „Comment Rules“.
 
 Unter "Einstellungen > CAN Trace Viewer" wird der CAN-Kanal gewählt, den der Trace Viewer anzeigt (oder "Alle Kanäle"). Die Auswahl wird in der Konfiguration gespeichert. Enthält ein geladener Trace nur einen Kanal, wird dieser automatisch gewählt.
 
@@ -180,6 +170,38 @@ Unter **Einstellungen → CAN Trace Recorder** wählst du Schnittstelle und Bitr
 **Verbindung testen** zeigt das Ergebnis im Dialog. Der Punkt ist vor und während des Tests grau, bei Erfolg grün und bei einem Fehler rot.
 
 Neue Recorder-Einstellungen verwenden wie CANcase standardmäßig Vector, Kanal 0 und CAN FD mit 500.000 / 2.000.000 Bit/s. Für Vector kann der App-Name gesetzt werden (Standard „CANoe“). Im Vector-CAN-FD-Modus sind SJW, TSEG1 und TSEG2 für Arbitrierung und Datenphase einstellbar. Die Standardwerte sind 15 / 64 / 15 und 8 / 11 / 8. **Aus Bitrate berechnen** ermittelt die Werte für die eingetragenen Raten. USBtingo verwendet die Bitraten und die optionale USB-Seriennummer. Bei einer parallelen CANoe-Verbindung müssen die Vector-Timing-Werte zur dortigen Kanalkonfiguration passen.
+
+### Comment Rules
+
+Mit Regeln entstehen Bemerkungen automatisch, z. B. "Sportmodus" bei jedem Frame, in dem das Signal `DriveMode` den Wert `Sport` hat. Der Button "Comment Rules" in der Werkzeugleiste des Trace-Bereichs (neben "Löschen") öffnet dafür das Fenster "CAN Trace Viewer – Comment Rules"; ein erneuter Klick holt es nach vorn.
+
+![Comment Rules: Auswahl, Formular und Übersicht der Regeln](Screenshots/de/comment_rules.png)
+
+Aufbau des Fensters:
+
+- Links "Nachricht, Signal oder Umgebungsvariable": alle Nachrichten der Datenbasis mit ihren Signalen, Nachrichten des Traces ohne Datenbasis (unter ihrer ID) und die Umgebungsvariablen, mit Suchfeld. Ein Klick wählt das Ziel der Regel.
+- Rechts "Regel": Ziel, Bedingung, Wert und Text. "Hinzufügen" legt eine neue Regel an, "Übernehmen" ändert die gewählte, "Entfernen" löscht sie, "Neu" leert das Formular.
+- Unten "Regeln": die Übersicht mit Art, Ziel, Bedingung und Text. Ein Klick auf eine Zeile zeigt die Regel im Formular, ein Klick auf das Häkchen in der Spalte "Aktiv" schaltet sie aus und ein (ausgeschaltete sind grau, Regeln mit unbrauchbarem Wert rot).
+
+Arten von Regeln:
+
+- Nachricht: bei jedem Empfang der Nachricht wird der Text ausgegeben.
+- Signal: der Text erscheint, wenn der Wert des Signals die Bedingung erfüllt: "jeder Wert", `==`, `!=`, `<`, `<=`, `>` oder `>=`. Der Wert ist eine Zahl (verglichen mit dem physikalischen Wert; Dezimalkomma und `0x..` erlaubt) oder ein Text der Wertetabelle (verglichen mit dem Rohwert, das Auswahlfeld bietet die Texte an).
+- Umgebungsvariable: wie beim Signal; Werte, die keine Zahl sind, nur mit `==` und `!=`.
+
+Platzhalter im Text (mit printf-Angaben wie `%04X` oder `%.2f`):
+
+- `%d` Wert ganzzahlig (gerundet), `%f`/`%e`/`%g` physikalischer Wert
+- `%x`/`%X`/`%o` Rohwert hexadezimal bzw. oktal (negative Werte im Zweierkomplement), `%r` Rohwert dezimal
+- `%s` Text der Wertetabelle bzw. Wert, `%v` Wert mit Einheit bzw. Werte-Text, `%u` Einheit
+- `%n` Name von Signal, Variable oder Nachricht, `%m` Nachricht, `%i` ID (z. B. `0x100`), `%t` Zeit in Sekunden, `%b` Datenbytes
+- `%%` Prozentzeichen
+
+Beispiele mit dem Demo-Trace: `Sportmodus %s (Rohwert %r)` → `Sportmodus Sport (Rohwert 4)`; `Drehzahl hoch: %d rpm` mit `MotorRPM > 8000` → `Drehzahl hoch: 9422 rpm`; `Bedienung %i: %b` für die Nachricht `DashboardControl` → `Bedienung 0x300: 00 00 00 00`.
+
+Die Texte der Regeln stehen in der Spalte "Bemerkung" der Trace-Tabelle, hinter einer eigenen Bemerkung (getrennt durch `|`); treffen mehrere Regeln zu, stehen alle da. Das Textfeld über der Tabelle findet sie. Sie werden beim Anzeigen berechnet und nicht in die Bemerkungsdatei geschrieben; Bearbeiten in der Spalte ändert nur die eigene Bemerkung. Die Regeln gelten auch für die Live-Aufzeichnung. Ein Rechtsklick auf eine Zeile der Trace-Tabelle (Nachricht, Signal oder Umgebungsvariable) bietet "Regel für Bemerkung anlegen…" an und öffnet das Fenster mit diesem Ziel.
+
+Gespeichert werden die Regeln bei jeder Änderung neben dem Trace in `<Name des Traces>_rules.json` (z. B. `fahrt.asc` → `fahrt_rules.json`; bei mehreren Traces neben jedem; ohne Regeln wird die Datei entfernt). Beim Laden eines Traces wird sie mitgelesen; hat ein Trace keine solche Datei, bleiben die bisherigen Regeln aktiv. "Laden…" und "Speichern unter…" im Fenster nehmen beliebige Regeldateien, z. B. um dieselben Regeln für andere Traces zu nutzen. "Speichern unter…" des Traces schreibt die Regeln neben den neuen Trace. Ohne geladenen Trace (nur Live-Aufzeichnung) werden die Regeln nur mit "Speichern unter…" im Fenster gespeichert.
 
 ### OBDLink MX+ und ELM327
 

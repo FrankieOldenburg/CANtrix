@@ -470,7 +470,7 @@ if tk is not None:
             apply_appearance(window)
             window.title(tr('CAN Trace Viewer – Comment Rules'))
             window.geometry(initial_geometry(window, {'geometry': settings.get('rules_geometry')}, '900x680'))
-            window.minsize(640, 480)
+            window.minsize(640, 560)
             theme = self.theme = Theme(window)
             theme.header(window, tr('Comment Rules'), tr('Bemerkungen automatisch aus Regeln'))
             self.status = tk.StringVar()
@@ -511,8 +511,8 @@ if tk is not None:
             tree.bind('<Delete>', lambda event: self.remove())
             tree.bind('<BackSpace>', lambda event: self.remove())
 
-            top = tk.Frame(body, background=C.APP_BG)
-            top.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+            top = tk.Frame(body, background=C.APP_BG)  # keeps its height, the overview gets the rest
+            top.pack(side=tk.TOP, fill=tk.X)
             # target selection (left)
             card, _ = theme.pane(top, tr('Nachricht, Signal oder Umgebungsvariable'))
             card.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
