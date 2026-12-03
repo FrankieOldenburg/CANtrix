@@ -9,7 +9,11 @@ import threading
 import time
 from tkinter import messagebox
 
-import can
+try:
+    import can
+except ImportError as error:  # without python-can only the recording without CAN interface works
+    can = None
+    CAN_IMPORT_ERROR = str(error)
 
 from CAN_Language import set_text, tr
 from CAN_RecorderSettings import normalize_connection
@@ -247,6 +251,12 @@ class CanReader(threading.Thread):
 
     def run(self):
         connection = self.connection
+        if connection['interface'] == 'none':
+            # No CAN adapter: the recording runs for the other live inputs (Shelly, BLE, TRACE32).
+            self.out_queue.put(("status", ("Läuft ohne CAN-Interface",)))
+            self._stop_event.wait()
+            self.out_queue.put(("status", ("Getrennt",)))
+            return
         try:
             bus = open_bus(connection)
         except Exception as exc:
@@ -357,6 +367,10 @@ def usbtingo_error_text(bus):
 def open_bus(connection):
     """Open the selected interface with the settings used by both recording and connection tests."""
     connection = normalize_connection(connection)
+    if connection["interface"] == "none":
+        raise RuntimeError(tr("Kein CAN-Interface eingestellt (Einstellungen > CAN Trace Recorder)."))
+    if can is None:
+        raise RuntimeError(tr("Der Trace Recorder benötigt python-can (%s).") % CAN_IMPORT_ERROR)
     if connection["interface"] == "obdlink":
         return OBDSerialBus(connection["port"], connection["serial_baud"], connection["bitrate"])
     options = {key: connection[key] for key in ("bitrate", "fd", "data_bitrate")}
@@ -409,6 +423,10 @@ def test_connection(connection, bus=None):
     """Prüft die Verbindung. Gibt (ok, Text) zurück (Text auf Deutsch, durch tr() übersetzt); blockiert kurz,
     daher im Hintergrund aufrufen. bus: offene Verbindung einer laufenden Aufzeichnung (dann wird sie nicht
     noch einmal geöffnet, nur ihr Zustand gemeldet)."""
+    if connection.get("interface") == "none":
+        return True, tr("Kein CAN-Interface: aufgezeichnet werden nur Umgebungsvariablen (Shelly, BLE, TRACE32).")
+    if can is None:
+        return False, tr("Der Trace Recorder benötigt python-can (%s).") % CAN_IMPORT_ERROR
     if connection.get("interface") == "obdlink":
         try:
             if bus is not None:
@@ -511,6 +529,8 @@ class Recorder(object):
         """Send a message over the connection of the recording; raises RuntimeError with a text on failure."""
         reader = self.reader
         bus = reader.bus if reader is not None else None
+        if reader is not None and reader.connection['interface'] == 'none':
+            raise RuntimeError(tr("Kein CAN-Interface eingestellt (Einstellungen > CAN Trace Recorder)."))
         if bus is None:
             raise RuntimeError(tr("Nicht verbunden: Aufzeichnung (Datenquelle Live) starten."))
         fd = len(data) > 8

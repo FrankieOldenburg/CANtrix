@@ -5,7 +5,9 @@ DEFAULT_CONNECTION = {
     'data_bitrate': 2000000, 'fd': True, 'app_name': 'CANoe',
     'port': '', 'serial_baud': 115200,
 }
-INTERFACES = {'vector': 'Vector (VN, VX, VH, …)', 'usbtingo': 'USBtingo', 'obdlink': 'OBDLink / ELM327'}
+# 'none': no CAN adapter; the recording runs for the other live inputs (Shelly The Pill, BLE Monitor, TRACE32).
+INTERFACES = {'vector': 'Vector (VN, VX, VH, …)', 'usbtingo': 'USBtingo', 'obdlink': 'OBDLink / ELM327',
+              'none': 'Kein CAN-Interface'}
 BITRATES = [125000, 250000, 500000, 1000000]
 DATA_BITRATES = [1000000, 2000000, 4000000, 5000000, 8000000]
 TIMING_FIELDS = ('sjw_abr', 'tseg1_abr', 'tseg2_abr', 'sjw_dbr', 'tseg1_dbr', 'tseg2_dbr')

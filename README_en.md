@@ -165,7 +165,7 @@ Your own remarks on CAN frames and values of environment variables are in the co
 
 In the main window, **Trace/Live** switches the Trace Viewer and Panel Viewer between the loaded trace and live recording. **Start** opens the Trace Viewer if needed and starts recording via Vector, USBtingo, or OBDLink / ELM327. The table and graph follow the recording until you page back or zoom. **Fit X** resumes following. The recorder keeps up to 100,000 CAN frames. Switching to **Trace** stops recording. The recording remains available under **Live** until the next start. **Clear** discards the live recording even while it is running and resets its time base.
 
-In **Settings → CAN Trace Recorder**, choose the interface and bit rates. For Vector, **Find devices** fills in the selected adapter’s serial number and channel. For USBtingo, leave the USB serial number blank to use the first device. The OBD interface uses a serial port. These options are saved in the application settings.
+In **Settings → CAN Trace Recorder**, choose the interface and bit rates. For Vector, **Find devices** fills in the selected adapter’s serial number and channel. For USBtingo, leave the USB serial number blank to use the first device. The OBD interface uses a serial port. With **No CAN interface** the live recording runs without a CAN device (and without python-can) and records only environment variables, for example from Shelly The Pill, the BLE Monitor or TRACE32. These options are saved in the application settings.
 
 **Test connection** shows the result in the dialog. The indicator is grey before and during the test, green on success, and red on failure.
 
@@ -243,6 +243,8 @@ The computer timestamps incoming frames. Serial and Bluetooth delays affect timi
 **Settings > Shelly The Pill** adds a Shelly The Pill with the Analog 0–30 V add-on as an input of the live recording: the analog input (`voltmeter:200`, 0–30 V) and both digital inputs (`input:201`, `input:202`). The dialog has the IP address of the Pill, **Check device** (shows firmware and current values), **Set up Pill** (sets the mode `analog_in` with two digital inputs if the Pill is configured differently), the report threshold of the analog input (0.05–5 V; the Pill does not report smaller changes), and a check box with the environment variable name for each input.
 
 ![Shelly The Pill dialog](Screenshots/en/shelly.png)
+
+Without a CAN device, choose the interface **No CAN interface** under **Settings → CAN Trace Recorder**.
 
 **OK** creates a DBC `Database/Shelly/Shelly-Pill-<configuration>.dbc` with the environment variables (digital ones with the values Low/High) and loads it into the configuration; the settings are saved in the `.canconfig`. While the live recording runs, CANtrix connects to the Pill over WebSocket (`ws://<IP>/rpc`), reads the current values and then receives every change. The values appear in the Trace Viewer as environment variables, in the graph, in linked panels, and for the triggers of the Logic Analyzer and the oscilloscope. The connection status is shown in the status overview (row "Shelly"); if the connection drops, CANtrix reconnects every 2 s.
 

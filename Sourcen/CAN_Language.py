@@ -810,6 +810,11 @@ EN = {
         'CAN database (DBC, ARXML, HTML) to load on start',
 
     # CAN_TraceRecorder.py
+    'Kein CAN-Interface': 'No CAN interface',
+    'Läuft ohne CAN-Interface': 'Running without CAN interface',
+    'Kein CAN-Interface eingestellt (Einstellungen > CAN Trace Recorder).': 'No CAN interface selected (Settings > CAN Trace Recorder).',
+    'Kein CAN-Interface: aufgezeichnet werden nur Umgebungsvariablen (Shelly, BLE, TRACE32).': 'No CAN interface: only environment variables are recorded (Shelly, BLE, TRACE32).',
+    'Ohne CAN-Interface zeichnet Start nur Umgebungsvariablen auf (Shelly The Pill, BLE Monitor, TRACE32).': 'Without a CAN interface, Start records only environment variables (Shelly The Pill, BLE Monitor, TRACE32).',
     'Typ': 'Type',
     'Datenquelle': 'Data source',
     'Panel Größe immer optimal': 'Always fit panel size',

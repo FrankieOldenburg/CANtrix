@@ -2059,6 +2059,9 @@ if tk is not None:
 
         def test_recorder(self, connection, done):
             """Test the connection in a thread; done(ok, text) runs in the GUI thread, the status row is updated."""
+            if normalize_connection(connection)['interface'] == 'none':
+                done(True, tr('Kein CAN-Interface: aufgezeichnet werden nur Umgebungsvariablen (Shelly, BLE, TRACE32).'))
+                return
             try:
                 from CAN_TraceRecorder import test_connection
             except ImportError as error:
@@ -2803,7 +2806,8 @@ if tk is not None:
             card.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
             body = ttk.Frame(card, padding=(16, 12, 16, 16))
             body.pack(fill=tk.BOTH, expand=True)
-            self.interface = tk.StringVar(value=RECORDER_INTERFACES[connection.get('interface', 'vector')])
+            self.labels = labels = dict((key, tr(text)) for key, text in RECORDER_INTERFACES.items())
+            self.interface = tk.StringVar(value=labels[connection.get('interface', 'vector')])
             self.channel = tk.StringVar(value=str(connection['channel']))
             self.bitrate = tk.StringVar(value=str(connection['bitrate']))
             self.serial = tk.StringVar(value='' if connection['serial'] is None else str(connection['serial']))
@@ -2822,13 +2826,14 @@ if tk is not None:
             mode_box = ttk.Combobox(body, textvariable=self.mode, values=['CAN', 'CAN FD'],
                                     width=12, state='readonly')
             serial_box = ttk.Entry(body, textvariable=self.serial, width=14)
+            bitrate_box = ttk.Combobox(body, textvariable=self.bitrate, values=RECORDER_BITRATES, width=12)
             fields = (
                 (tr('Schnittstelle:'), ttk.Combobox(body, textvariable=self.interface,
-                                                    values=list(RECORDER_INTERFACES.values()), width=24,
+                                                    values=list(labels.values()), width=24,
                                                     state='readonly')),
                 (tr('Modus:'), mode_box),
                 (tr('Kanal:'), channel_box),
-                ('Bitrate (CAN):', ttk.Combobox(body, textvariable=self.bitrate, values=RECORDER_BITRATES, width=12)),
+                ('Bitrate (CAN):', bitrate_box),
                 ('Bitrate (CAN FD):', data_rate_box),
                 (tr('Seriennummer:'), serial_box),
                 (tr('Vector-App-Name:'), app_box),
@@ -2871,14 +2876,16 @@ if tk is not None:
 
             def update_fields(*args):
                 interface = self.interface.get()
-                obd = interface == RECORDER_INTERFACES['obdlink']
-                vector = interface == RECORDER_INTERFACES['vector']
+                obd = interface == labels['obdlink']
+                vector = interface == labels['vector']
+                none = interface == labels['none']  # no CAN adapter: nothing to set
                 if obd and self.mode.get() != 'CAN':
                     self.mode.set('CAN')
-                fd = self.mode.get() == 'CAN FD' and not obd
+                fd = self.mode.get() == 'CAN FD' and not obd and not none
                 vector_state = ['!disabled'] if vector else ['disabled']
-                mode_box.state(['disabled'] if obd else ['!disabled'])
-                serial_box.state(['disabled'] if obd else ['!disabled'])
+                mode_box.state(['disabled'] if obd or none else ['!disabled'])
+                serial_box.state(['disabled'] if obd or none else ['!disabled'])
+                bitrate_box.state(['disabled'] if none else ['!disabled'])
                 for widget in (port_box, serial_baud_box):
                     widget.state(['!disabled'] if obd else ['disabled'])
                 for widget in (channel_box, app_box, self.search_button, self.device_box):
@@ -2890,7 +2897,15 @@ if tk is not None:
                     self.obd_hint.grid()
                 else:
                     self.obd_hint.grid_remove()
+                if none:
+                    self.none_hint.grid()
+                else:
+                    self.none_hint.grid_remove()
 
+            self.none_hint = ttk.Label(body, text=tr('Ohne CAN-Interface zeichnet Start nur Umgebungsvariablen auf '
+                                                     '(Shelly The Pill, BLE Monitor, TRACE32).'),
+                                       wraplength=370, foreground=C.MUTED)
+            self.none_hint.grid(row=len(fields) + 2, column=0, columnspan=3, sticky=tk.W, pady=(8, 0))
             self.obd_hint = ttk.Label(body, text=tr('OBD: Rechner-Zeitstempel, mögliche Frameverluste bei hoher Buslast.'),
                                       wraplength=370, foreground=C.MUTED)
             self.obd_hint.grid(row=len(fields) + 2, column=0, columnspan=3, sticky=tk.W, pady=(8, 0))
@@ -2991,7 +3006,7 @@ if tk is not None:
                 self.timing_vars[key].set(str(value))
 
         def read(self):
-            interface = next(key for key, label in RECORDER_INTERFACES.items() if self.interface.get() == label)
+            interface = next(key for key, label in self.labels.items() if self.interface.get() == label)
             vector, obd = interface == 'vector', interface == 'obdlink'
             fd = not obd and self.mode.get() == 'CAN FD'
             port = self.port.get().strip()

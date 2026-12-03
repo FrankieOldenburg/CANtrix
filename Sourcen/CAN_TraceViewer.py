@@ -828,7 +828,10 @@ if tk is not None:
             if self.live():
                 if self.recorder is None:
                     try:
-                        from CAN_TraceRecorder import Recorder
+                        import CAN_TraceRecorder
+                        if CAN_TraceRecorder.can is None and (self._connection or {}).get('interface') != 'none':
+                            raise ImportError(CAN_TraceRecorder.CAN_IMPORT_ERROR)
+                        Recorder = CAN_TraceRecorder.Recorder
                     except ImportError as error:
                         self.source.set('trace')
                         self._applied_source = 'trace'
