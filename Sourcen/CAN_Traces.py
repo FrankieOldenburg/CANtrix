@@ -10,6 +10,7 @@ bisher nutzen:
 - Frames und Werte von Umgebungsvariablen werden nach Zeit sortiert; Status-Zählung und -Ereignisse addiert.
 - 'traces' beschreibt die einzelnen Dateien (Name, Pfad, Startzeit, Versatz, Frames).
 - 'remarks': die Anker der Bemerkungsdateien aller Traces (CAN_Remarks), mit verschobener Zeit.
+- 'rules': die Regeln für automatische Bemerkungen aller Traces (CAN_CommentRules), None ohne Regeldatei.
 
 TraceConfigWindow: Fenster zum Hinzufügen, Ändern und Entfernen, aufgebaut wie das Plugin-Fenster.
 
@@ -26,6 +27,7 @@ except ImportError:
 from CAN_Common import C, Theme, apply_appearance, resolve_path
 from CAN_Databases import file_stamp
 from CAN_Language import set_text, tr
+from CAN_CommentRules import merge_rules, read_rules
 from CAN_Remarks import read_remarks, shift_anchors
 from CAN_TraceViewer import TRACE_TYPES, Frame, absolute_time_text, de_int, read_trace
 
@@ -104,7 +106,9 @@ def combine_traces(traces):
         start = first_start
     return {'name': ', '.join(part['name'] for part in parts), 'path': parts[0]['path'], 'frames': frames,
             'status_count': sum(trace.get('status_count') or 0 for trace in traces), 'recent': recent[-4:],
-            'environment': environment, 'errors': errors, 'start': start, 'traces': parts, 'remarks': remarks}
+            'environment': environment, 'errors': errors, 'start': start, 'traces': parts, 'remarks': remarks,
+            'rules': merge_rules(trace.get('rules') for trace in traces)
+            if any(trace.get('rules') is not None for trace in traces) else None}
 
 
 def load_traces(entries, progress=None, cache=None):
@@ -132,7 +136,7 @@ def load_traces(entries, progress=None, cache=None):
             errors.append('%s: %s' % (os.path.basename(path), text))
             continue
         # the remarks are read every time (the cache holds the trace without them)
-        traces.append(dict(trace, remarks=read_remarks(path)))
+        traces.append(dict(trace, remarks=read_remarks(path), rules=read_rules(path)))
         if progress:
             progress((number + 1) / float(total))
     return {'trace': combine_traces(traces), 'errors': errors, 'cache': fresh}

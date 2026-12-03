@@ -35,6 +35,7 @@ import CAN_Clipboard
 from CAN_Common import (ask_save_path, C, MessageIndex, Theme, apply_appearance, database_id, decode_text, initial_geometry, is_big_endian,
                         js_number, js_str, normalize_id, parse_database, parse_dbc_environment, read_database_bytes,
                         signal_bit_numbers, window_geometry)
+from CAN_CommentRules import CommentRulesWindow, RuleSet, read_rules, rules_path, write_rules
 from CAN_Debugger import (DebuggerDialog, T32Poller, create_watch_database, normalize_settings,
                           variable_names, watch_environment_names)
 from CAN_Language import language, load_language, set_text, tr
@@ -493,6 +494,7 @@ def load_sources(request):
     if request.get('trace'):
         result['trace'] = read_trace(request['trace'])
         result['trace']['remarks'] = read_remarks(request['trace'])
+        result['trace']['rules'] = read_rules(request['trace'])
     return result
 
 
@@ -568,6 +570,11 @@ if tk is not None:
             self.show_remarks = tk.BooleanVar(value=True)  # column with the remarks of the user (CAN_Remarks)
             self.remarks = {}  # remark key (CAN_Remarks.remark_key) -> text, of the shown trace
             self._remark_editor = None  # entry over a cell of the column "Bemerkung" while editing
+            # Comment rules (CAN_CommentRules): remarks made from rules, computed when shown (not saved as remarks)
+            self.comment_rules = []
+            self.rule_set = None  # compiled rules (None without enabled rules)
+            self._rule_errors = {}
+            self.rules_window = None
             self.zoom_axis = tk.StringVar(value='x')  # axis zoomed by mouse wheel and dragging: 'x' (time) or 'y'
             self.second_cursor = tk.BooleanVar(value=False)  # 2nd cursor with differences to the 1st one
             self.show_error_values = tk.BooleanVar(value=False)  # red background behind error values in the graph
@@ -699,7 +706,7 @@ if tk is not None:
             if section in self.hosts:
                 return
             settings = settings or {}
-            for key in ('picker_geometry', 'filter_geometry'):
+            for key in ('picker_geometry', 'filter_geometry', 'rules_geometry'):
                 if settings.get(key):
                     self.settings[key] = settings[key]
             if settings.get('geometry'):
@@ -727,6 +734,7 @@ if tk is not None:
             self._last_root = host
             if section == 'trace':
                 self.close_filter_picker()
+                self.close_rules()
                 self._debug_bar = None
                 self.trace_tree = None
             else:
@@ -1138,6 +1146,7 @@ if tk is not None:
             self.clear_button = ttk.Button(toolbar, text=tr('Löschen'), command=self.clear_live)
             self.clear_button.pack(side=tk.LEFT, padx=(6, 0))
             self._update_clear_button()
+            ttk.Button(toolbar, text='Comment Rules', command=self.open_rules).pack(side=tk.LEFT, padx=(6, 0))
             # Page buttons are packed before the filter, so a narrow pane shrinks the filter, not them.
             self.next_button = ttk.Button(toolbar, text='›', width=2, command=lambda: self.change_page(1))
             self.next_button.pack(side=tk.RIGHT)
@@ -1323,10 +1332,12 @@ if tk is not None:
                 self.set_footer('Umgebungsvariablen ohne CAN-Frames können nur als ASC gespeichert werden.')
                 return
             anchors = self._remarks_for_save(frames)
+            rules = [dict(rule) for rule in self.comment_rules]
 
             def work(data):
                 write_trace(path, key, *data)
                 write_remarks(path, anchors)  # <trace>_remarks.json next to it (removed without remarks)
+                write_rules(path, rules)  # <trace>_rules.json (removed without rules)
             self.start_job(('Wird gespeichert: %s', path), export,
                            lambda result: self.set_footer('Trace gespeichert (%s, %s Frames): %s', name,
                                                           lambda: de_int(len(export[0])), path),
@@ -1409,8 +1420,16 @@ if tk is not None:
                 self.database_path = database.get('path')
                 self.messages = database.get('messages', [])
                 self.db_environment = database.get('environment') or {}
+                self._compile_rules()
             if 'trace' in result:
                 self._loaded_trace = result['trace'] or {}
+                if self._loaded_trace.get('rules') is not None:  # the trace has a rules file: its rules
+                    self.comment_rules = list(self._loaded_trace['rules'])
+                    self._compile_rules()
+                    if self.rules_window is not None:
+                        self.rules_window.set_rules(self.comment_rules, ('Regeln des Traces geladen.',))
+                if self.rules_window is not None:
+                    self.rules_window.refresh_source()
                 if not self.live():  # live shows the recording; the trace comes back with the switch to Trace
                     self._set_trace(self._loaded_trace)
 
@@ -1657,8 +1676,11 @@ if tk is not None:
                     settings['picker_geometry'] = self.settings['picker_geometry']
             else:
                 self._remember_filter_geometry()
-                if self.settings.get('filter_geometry'):
-                    settings['filter_geometry'] = self.settings['filter_geometry']
+                if self.rules_window is not None:
+                    self.rules_window.remember_geometry()
+                for key in ('filter_geometry', 'rules_geometry'):
+                    if self.settings.get(key):
+                        settings[key] = self.settings[key]
             return settings
 
         def shutdown(self):
@@ -1695,6 +1717,8 @@ if tk is not None:
             self.render_trace()
             self.render_filter_options()
             self.render_signal_options()
+            if self.rules_window is not None:
+                self.rules_window.language_changed()
             self.schedule_plot()
 
         # ------------------------------------------------------------ analysis
@@ -1911,7 +1935,7 @@ if tk is not None:
             return 'id:%d' % row.id
 
         def search_text(self, row):
-            remark = self.remarks.get(remark_key(row), '') if self.remarks else ''
+            remark = self.remark_text(row)
             return (self._search_text(row) + ' ' + remark.casefold()) if remark else self._search_text(row)
 
         @staticmethod
@@ -2153,6 +2177,10 @@ if tk is not None:
                 menu.add_command(label=tr('Bemerkung bearbeiten…'), command=lambda: self.edit_remark(remark_row))
                 menu.add_command(label=tr('Bemerkung löschen'), command=lambda: self.set_remark(key, '', remark_row),
                                  state='normal' if self.remarks.get(key) else 'disabled')
+            template = self._rule_template(row)
+            if template is not None:
+                menu.add_command(label=tr('Regel für Bemerkung anlegen…'),
+                                 command=lambda: self.open_rules(template))
             try:
                 menu.tk_popup(event.x_root, event.y_root)
             finally:
@@ -2161,7 +2189,15 @@ if tk is not None:
         # ------------------------------------------------------------ remarks (CAN_Remarks)
 
         def remark_text(self, row):
-            return self.remarks.get(remark_key(row), '') if self.remarks else ''
+            """Remark of the user plus the texts of the comment rules that match the row."""
+            if row is None:
+                return ''
+            text = self.remarks.get(remark_key(row), '') if self.remarks else ''
+            if self.rule_set:
+                texts = self.rule_set.texts(row)
+                if texts:
+                    return ' | '.join(([text] if text else []) + texts)
+            return text
 
         def edit_remark(self, iid):
             """Edit the remark of a row (frame or value of an environment variable) in an entry over its cell:
@@ -2223,7 +2259,7 @@ if tk is not None:
             self.filter_cache = None
             tree = self.trace_tree
             if iid is not None and tree is not None and tree.exists(iid):
-                tree.set(iid, 'remark', text)
+                tree.set(iid, 'remark', self.remark_text(self.remark_rows.get(iid)))
             if self.live():
                 self.set_footer('Bemerkung geändert, sie wird mit „Speichern unter…“ gespeichert.')
             else:
@@ -2254,6 +2290,132 @@ if tk is not None:
             if self.range_active():
                 return anchors_of(remarks, self.range_start, self.range_end)
             return anchors_of(remarks)
+
+        # ------------------------------------------------------------ comment rules (CAN_CommentRules)
+
+        def _compile_rules(self):
+            """Compile the rules (after a change of the rules or the database) and show their remarks."""
+            rule_set = RuleSet(self.comment_rules, self.decoder, self.db_environment)
+            self.rule_set = rule_set if rule_set else None
+            self._rule_errors = rule_set.errors
+            self.filter_cache = None
+            if self.rules_window is not None:
+                self.rules_window.render_rules()  # marks rules with an unusable value
+            if self.trace_tree is not None:
+                self.render_trace()
+
+        def _rules_source(self):
+            """Data for the window "Comment Rules" (see CommentRulesWindow)."""
+            unknown = set()
+            for frame in self.frames:
+                if frame.message is None:
+                    unknown.add(frame.id)
+            names = set(self.db_environment) | set(self._all_environment)
+
+            def signal_of(rule):
+                for message in self.messages:
+                    if message.get('name') == rule.get('message'):
+                        for signal in message.get('signals') or ():
+                            if signal.get('name') == rule.get('signal'):
+                                return signal
+                return None
+
+            def value_texts(target):
+                if target.get('kind') == 'signal':
+                    signal = signal_of(target) or {}
+                    items = [(js_number(item.get('value', '')), item.get('name', ''))
+                             for item in signal.get('values') or ()]
+                elif target.get('kind') == 'env':
+                    items = list(((self.db_environment.get(target.get('name')) or {}).get('values') or {}).items())
+                else:
+                    items = []
+                return [text for value, text in sorted(items, key=lambda item: item[0]
+                                                       if math.isfinite(item[0]) else 0) if text]
+            return {'messages': self.messages, 'environment': names, 'unknown_ids': unknown,
+                    'db_environment': self.db_environment, 'value_texts': value_texts, 'signal': signal_of,
+                    'rule_errors': self._rule_errors, 'trace_path': self._rules_trace_path()}
+
+        def _rules_trace_paths(self):
+            """Files of the loaded trace (several for a combined trace)."""
+            trace = self._loaded_trace or {}
+            paths = [part['path'] for part in trace.get('traces') or () if part.get('path')]
+            return paths or ([trace['path']] if trace.get('path') else [])
+
+        def _rules_trace_path(self):
+            paths = self._rules_trace_paths()
+            return paths[0] if paths else None
+
+        def open_rules(self, template=None):
+            """Button "Comment Rules": window with the rules (or bring it to the front). template: target chosen
+            with a right click in the trace table."""
+            if self.rules_window is None:
+                path = self._rules_trace_path()
+                status = ('Regeldatei: %s', rules_path(path)) if path else (
+                    'Kein Trace geladen: Regeln mit „Speichern unter…“ speichern.',)
+                window = self.rules_window = CommentRulesWindow(
+                    self.root, self.comment_rules, self._rules_source, self._rules_changed, self.settings,
+                    attach_menu=self.attach_menu)
+                window.set_status(*status)
+                window.on_close = self._rules_closed
+            else:
+                self.rules_window.lift()
+            if template is not None:
+                self.rules_window.preset(template)
+
+        def _rules_closed(self):
+            self.rules_window = None
+
+        def close_rules(self):
+            if self.rules_window is not None:
+                self.rules_window.close()
+
+        def _rules_changed(self, rules):
+            self.comment_rules = rules
+            self._compile_rules()
+            self._write_trace_rules()
+
+        def _write_trace_rules(self):
+            """Write the rules next to every file of the loaded trace (<trace>_rules.json)."""
+            paths = self._rules_trace_paths()
+            window = self.rules_window
+            if not paths:
+                if window is not None:
+                    window.set_status('Kein Trace geladen: Regeln mit „Speichern unter…“ speichern.')
+                return
+            try:
+                for path in paths:
+                    write_rules(path, self.comment_rules)
+            except OSError as error:
+                if window is not None:
+                    window.set_status('Regeln nicht gespeichert: %s', str(error))
+                return
+            if self._loaded_trace is not None:
+                self._loaded_trace['rules'] = list(self.comment_rules)
+            if window is not None:
+                window.set_status('Regeln gespeichert: %s', ', '.join(rules_path(path) for path in paths))
+
+        def _rule_template(self, iid):
+            """Target of a rule for a row of the trace table (frame, signal or environment value), None for
+            other rows."""
+            if not iid:
+                return None
+            row = self.remark_rows.get(iid)
+            if row is not None:
+                if row.is_env:
+                    return {'kind': 'env', 'name': row.name}
+                message = row.message
+                return {'kind': 'message', 'message': message['name'] if message else '',
+                        'id': database_id(message) if message else row.id}
+            parent = self.trace_tree.parent(iid)
+            frame = self.row_frames.get(parent)
+            if frame is not None and frame.message is not None and '|' in iid:
+                try:
+                    signal = frame.message['signals'][int(iid.rsplit('|', 1)[1])]
+                except (ValueError, IndexError):
+                    return None
+                return {'kind': 'signal', 'message': frame.message['name'], 'id': database_id(frame.message),
+                        'signal': signal['name']}
+            return None
 
         def on_trace_space(self, event):
             row = self.trace_tree.focus()
