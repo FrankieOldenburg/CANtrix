@@ -1,12 +1,13 @@
 .gitignore
+CLAUDE.md
+TODO.md
 
 # Python-Cache (wird beim Start automatisch erzeugt)
 __pycache__/
 *.py[cod]
 .venv/
 
-# Berichte von Plugins (z. B. analyze_byte_pairs.py)
-Traces/*_analysis.html
+# Temporäre Dateien und Sicherungen
 *.bak
 *.part
 
@@ -16,98 +17,38 @@ dist/
 CANtrix.exe
 CANtrix.app/
 CANtrix.zip
-Tesla Config.canconfig
-GM_VKS.canconfig
-FBD6.canconfig
-TODO.md
-Database/BMW/BusDescription_EESystem25_26KW33_CAN_FD_IPB_41_patch_20261002.arxml
-Database/BMW/MessageCatalogue_EESystem25_26KW33_CAN_FD_IPB_41_patch_20261002.html
-Traces/GM/NFC card pair 11-16-2026 5-35-57 pm.asc
-Traces/GM/NFC card pair 11-16-2026 5-35-57 pm.vsb
-Traces/GM/OP attempt with Pavan CHM fails before paired 11-16-2026 4-32-19 pm.asc
-Traces/GM/OP attempt with Pavan CHM fails before paired 11-16-2026 4-32-19 pm.vsb
-Nodes/BMW/FBD6.can
-Panel/BMW/FBD6.xvp
-Database/BMW/EnviromentVariables.dbc
-Panel/BMW/Auto.bmp
-Panel/BMW/la_init.png
-Panel/BMW/la_pause.png
-Panel/BMW/la_play.png
-Panel/BMW/la_states.png
-Panel/BMW/la_stop.png
-Panel/BMW/BLE_Test_B.xvp
-Panel/BMW/BLE_Test.xvp
-Panel/BMW/FBD6 - IPBasis_IDG.xvp
-Panel/BMW/FBD6 - IPBasis.xvp
-Panel/BMW/FBD6_ControlFBD.xvp
-Panel/BMW/FBD6_PowerModes.xvp
-Panel/BMW/HPM_BMW_VR_HL.xvp
-Panel/BMW/HPM_BMW.can
-Panel/BMW/HPM_BMW.xvp
-Panel/BMW/ISO-TP_Services.xvp
-Panel/BMW/Linear_Actor.xvp
-Panel/BMW/Smartphone Ranging.xvp
-Panel/BMW/StatusDiagnosticFBD_xx.xvp
-Panel/BMW/UWB_Test.xvp
-Database/Tesla/tesla_model3.dbc
-Traces/Tesla/2026-03-18 09.08.35 AM.asc
-Traces/Tesla/2026-03-23 06.57.57 PM.asc
-Traces/Tesla/2026-03-26 09.33.32 AM.asc
-Traces/Tesla/2026-03-28 08.48.00 AM.asc
-Traces/Tesla/2026-03-31 06.30.47 AM.asc
-Traces/Tesla/2026-04-02 03.35.55 PM.asc
-Traces/Tesla/2026-04-04 02.06.05 PM.asc
-Traces/Tesla/2026-04-07 06.31.25 AM.asc
-Traces/Tesla/2026-04-08 06.30.52 AM.asc
-Traces/Tesla/2026-04-09 03.38.16 PM.asc
-Traces/Tesla/2026-04-11 04.36.03 PM.asc
-Traces/Tesla/2026-04-13 03.36.51 PM.asc
-Traces/Tesla/2026-04-14 03.37.00 PM.asc
-Traces/Tesla/2026-04-14 06.27.42 AM.asc
-Traces/Tesla/2026-04-15 06.30.22 AM.asc
-Traces/Tesla/2026-04-17 09.47.02 AM.asc
-Traces/Tesla/2026-04-18 10.02.26 AM.asc
-Traces/Tesla/2026-04-19 09.34.51 AM.asc
-Traces/Tesla/2026-04-21 06.31.04 AM.asc
-Traces/Tesla/2026-04-22 03.41.55 PM.asc
-Traces/Tesla/2026-04-22 06.32.10 AM.asc
-Traces/Tesla/2026-04-23 05.13.23 PM.asc
-Traces/Tesla/2026-04-25 09.14.22 AM.asc
-Traces/Tesla/2026-04-25 09.51.07 AM.asc
-Traces/Tesla/2026-04-28 06.28.41 AM.asc
-Traces/Tesla/2026-04-29 06.27.43 AM.asc
-Traces/Tesla/2026-05-02 08.52.27 AM.asc
-Traces/Tesla/2026-05-07 10.04.25 AM.asc
-Traces/BMW/live.asc
-Database/BMW/BusDescription_EESystem25_26KW33_CAN_FD_IPB_42.arxml
-Database/GM/GM_DK_CAN_CHM_NFC.dbc
-Database/GM/GM_DK_CAN_CHM_VKS.dbc
-Database/Tesla/Model3CAN.dbc
-Database/VW/MLBevo_Gen2_MLBevo_ICAN_KMatrix_V8.21.01F_20210129_EICR.dbc
-Traces/BMW/TestTrace2.asc
-Traces/Tesla/2026-04-01 06.32.41 AM.asc
 
 # Lokale Build-Kopien aus der Umbenennung
 /.legacy-builds/
-Plugins/BMW/
-Traces/BMW/TestTrace2_localization.html
-Traces/BMW/TestTrace2_analysis.html
-Traces/BMW/TestTrace2_box2box.html
-Traces/BMW/TestTrace2_remarks.json
 
-# Von CANtrix erzeugte Datenbasen (TRACE32-Watch, Vector I/O, BLE Monitor, Logic Analyzer, Shelly)
+# Eigene Konfigurationen
+Tesla Config.canconfig
+GM_VKS.canconfig
+FBD6.canconfig
+
+# Herstellerdaten (Datenbasen, Traces, Panels, CAPL, Plugins)
+Database/BMW/
+Database/GM/
+Database/Tesla/
+Database/VW/
+Traces/BMW/
+Traces/GM/
+Traces/Tesla/
+Panel/BMW/
+Nodes/BMW/
+Plugins/BMW/
+Plugins/Tesla/
+
+# Berichte von Plugins
+Traces/*_analysis.html
+
+# Von CANtrix erzeugte Datenbasen und Traces (TRACE32-Watch, Vector I/O, BLE Monitor, Logic Analyzer, Shelly)
 Database/TRACE32/
 Database/VectorIO/
 Database/BLE/
 Database/LogicAnalyzer/
 Database/Shelly/
 Traces/LogicAnalyzer/
-CLAUDE.md
-Database/BMW/MessageCatalogue_EESystem25_26KW33_CAN_FD_IPB_41_patch_20261002.arxml.arxml
-Database/BMW/MessageCatalogue_EESystem25_26KW33_CAN_FD_IPB_41_patch_20261002.dbc
-Database/BMW/MessageCatalogue_EESystem25_26KW33_CAN_FD_IPB_41.html
+
+# Lokale Tests
 tests/test_cantrix_config.py
-Traces/BMW/TestTrace2_rules.json
-Database/Tesla/tesla_model3_party.dbc
-Database/VW/vw_mqb.dbc
-Plugins/Tesla/
