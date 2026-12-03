@@ -707,7 +707,7 @@ if tk is not None:
             if section in self.hosts:
                 return
             settings = settings or {}
-            for key in ('picker_geometry', 'filter_geometry', 'rules_geometry'):
+            for key in ('picker_geometry', 'filter_geometry', 'rules_geometry', 'capl_geometry', 'capl_folder'):
                 if settings.get(key):
                     self.settings[key] = settings[key]
             if settings.get('geometry'):
@@ -1679,7 +1679,7 @@ if tk is not None:
                 self._remember_filter_geometry()
                 if self.rules_window is not None:
                     self.rules_window.remember_geometry()
-                for key in ('filter_geometry', 'rules_geometry'):
+                for key in ('filter_geometry', 'rules_geometry', 'capl_geometry', 'capl_folder'):
                     if self.settings.get(key):
                         settings[key] = self.settings[key]
             return settings
@@ -2449,7 +2449,8 @@ if tk is not None:
 
         def _apply_time_columns(self):
             """Absolute time on: it takes the tree column (leftmost), the relative time moves to 'reltime'.
-            The column 'description' is only shown with the button "Beschreibung"."""
+            The column 'description' is only shown with the button "Beschreibung", the column 'count' only in
+            the view "Fixed-Position" (one row per message; in the chronological view it would stay empty)."""
             tree = self.trace_tree
             if tree is None:
                 return
@@ -2459,6 +2460,8 @@ if tk is not None:
             if not self.show_remarks.get():
                 self._finish_remark()
                 columns.remove('remark')
+            if self.mode.get() == 'chronological':
+                columns.remove('count')
             # The free width goes to the description while it is shown, otherwise to the data.
             tree.column('data', stretch=not self.show_description.get())
             tree.column('description', stretch=self.show_description.get())
@@ -2503,6 +2506,7 @@ if tk is not None:
 
         def on_mode(self):
             self.trace_page = 0
+            self._apply_time_columns()
             self.render_trace()
 
         def change_page(self, step):

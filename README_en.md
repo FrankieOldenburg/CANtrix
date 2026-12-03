@@ -180,14 +180,22 @@ Rules create remarks automatically, e.g. "Sport mode" for every frame in which t
 Layout of the window:
 
 - Left "Message, signal or environment variable": all messages of the database with their signals, messages of the trace without a database (under their ID) and the environment variables, with a search field. A click chooses the target of the rule.
-- Right "Rule": target, condition, value and text. "Add" creates a new rule, "Apply" changes the selected one, "Remove" deletes it, "New" clears the form.
-- Bottom "Rules": the overview with kind, target, condition and text. A click on a row shows the rule in the form, a click on the check mark in the column "Active" switches it off and on (switched-off rules are grey, rules with an unusable value red).
+- Right "Rule": target, condition, value, "Additionally" (further conditions, see below) and text. "Add" creates a new rule, "Apply" changes the selected one, "Remove" deletes it, "New" clears the form.
+- Bottom "Rules": the overview with kind, target, condition and text; in its title row "From CAPL (*.can)…", "Load…" and "Save as…". A click on a row shows the rule in the form, a click on the check mark in the column "Active" switches it off and on (switched-off rules are grey, rules with an unusable value red).
 
 Kinds of rules:
 
 - Message: the text is shown for every reception of the message.
 - Signal: the text appears when the value of the signal meets the condition: "any value", `==`, `!=`, `<`, `<=`, `>` or `>=`. The value is a number (compared with the physical value; decimal comma and `0x..` allowed) or a text of the value table (compared with the raw value; the field offers the texts).
 - Environment variable: like a signal; values that are no number only with `==` and `!=`.
+
+The field "Additionally" (messages and signals only) takes further conditions on the frame, joined with `&&`; all of them must hold:
+
+- `byte(0) == 0xCC`: data byte (from 0) with `==`, `!=`, `<`, `<=`, `>`, `>=`
+- `byte(1) & 0x01`: at least one bit of the mask set; `(byte(2) & 0x0F) == 3`: masked value
+- `PackCurrent < -100`: signal of the message, physical value; `DriveMode.raw == 4`: raw value
+
+Example: message `BatteryStatus`, additionally `PackCurrent < -100 && StateOfCharge > 50`.
 
 Placeholders in the text (with printf options such as `%04X` or `%.2f`):
 
@@ -196,8 +204,21 @@ Placeholders in the text (with printf options such as `%04X` or `%.2f`):
 - `%s` text of the value table or value, `%v` value with unit or value text, `%u` unit
 - `%n` name of signal, variable or message, `%m` message, `%i` ID (e.g. `0x100`), `%t` time in seconds, `%b` data bytes
 - `%%` percent sign
+- Values of the frame with names in curly braces, the printf option in front: `%.1f{PackCurrent}` (signal of the message, physical), `%X{DriveMode.raw}` (raw value), `%02X{byte(2)}` (data byte), `%g{t}` (time in s), `%.0f{t*1000}` (time in ms), `%{id}`, `%{dlc}`, for environment variables `%.2f{value}`. Without a letter (`%{DriveMode}`) the text of the value table or the value is shown; anything unknown gives `?`.
 
-Examples with the demo trace: `Sport mode %s (raw %r)` → `Sport mode Sport (raw 4)`; `High speed: %d rpm` with `MotorRPM > 8000` → `High speed: 9422 rpm`; `Control %i: %b` for the message `DashboardControl` → `Control 0x300: 00 00 00 00`.
+Examples with the demo trace: `Sport mode %s (raw %r)` → `Sport mode Sport (raw 4)`; `High speed: %d rpm` with `MotorRPM > 8000` → `High speed: 9422 rpm`; `Control %i: %b` for the message `DashboardControl` → `Control 0x300: 00 00 00 00`; `Regeneration %.1f{PackCurrent} A at %.0f{StateOfCharge} %%` for `BatteryStatus` with the additional condition above → `Regeneration -100.2 A at 82 %`.
+
+Rules from a CAPL program: "From CAPL (*.can)…" reads a CAPL program (e.g. from the folder `Nodes`) and proposes rules from its text outputs (`writeLineEx`, `writeEx`, on request also `write`). The window "Rules from CAPL" lists event, condition, text, note and line in the file for each output; a click on the box selects or deselects it, "Apply" adds the selected ones to the rules (equal rules already present are not doubled).
+
+![Rules from CAPL: preview with conditions and notes](Screenshots/en/capl_import.png)
+
+What is transferred:
+
+- Event: `on message <message>` becomes a message rule (prefixes such as `CAN::` or `CAN1.` are dropped, `on message 0x51E` applies to the ID), `on envVar <variable>` a rule of the environment variable. Outputs in other events (`on timer`, `on start`, `on key`, functions) have no relation to the trace and are only counted.
+- Conditions of the surrounding `if`/`else`/`switch`, as far as they depend on the frame only: `this.byte(n) == v`, `this.byte(n) & m`, `this.Signal == v` (raw value as in CAPL, hence `Signal.raw`), `this.Signal.phys < v`, `getValue(this) == v` – also through local variables (`rpm = this.MotorRPM.phys; if (rpm > 8000)`). `&&` is taken over, `||` gives several rules, an `else` the inverse of a single condition, `case 4:` the comparison with 4.
+- Text: the format string, the arguments as placeholders: `timeNow()/100000.0` → `%g{t}`, `this.PackCurrent.phys` → `%.1f{PackCurrent}`, `this.byte(2)` → `%x{byte(2)}`, `getValue(this)` → `%d{value}`.
+
+What cannot be done and is shown as a note: conditions on CAPL variables (counters, states, timers, e.g. "only when the drive mode changes") – the rule then applies without this condition and is not preselected; values from CAPL variables in the text appear as `‹expression›`. Output switches of the form `variable & CONSTANT` (e.g. `if (write_selected & W_CPD)`) are left out without a note. Preselected are the rules whose conditions were transferred completely ("Without condition note" restores that, "All"/"None" select everything or nothing).
 
 The texts of the rules are shown in the column "Remark" of the trace table, after a remark of your own (separated by `|`); if several rules match, all are shown. The text field above the table finds them. They are computed when shown and not written to the remarks file; editing in the column only changes your own remark. The rules also apply to the live recording. A right-click on a row of the trace table (message, signal or environment variable) offers "Create remark rule…" and opens the window with this target.
 

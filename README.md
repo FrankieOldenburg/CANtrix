@@ -180,14 +180,22 @@ Mit Regeln entstehen Bemerkungen automatisch, z. B. "Sportmodus" bei jedem Frame
 Aufbau des Fensters:
 
 - Links "Nachricht, Signal oder Umgebungsvariable": alle Nachrichten der Datenbasis mit ihren Signalen, Nachrichten des Traces ohne Datenbasis (unter ihrer ID) und die Umgebungsvariablen, mit Suchfeld. Ein Klick wählt das Ziel der Regel.
-- Rechts "Regel": Ziel, Bedingung, Wert und Text. "Hinzufügen" legt eine neue Regel an, "Übernehmen" ändert die gewählte, "Entfernen" löscht sie, "Neu" leert das Formular.
-- Unten "Regeln": die Übersicht mit Art, Ziel, Bedingung und Text. Ein Klick auf eine Zeile zeigt die Regel im Formular, ein Klick auf das Häkchen in der Spalte "Aktiv" schaltet sie aus und ein (ausgeschaltete sind grau, Regeln mit unbrauchbarem Wert rot).
+- Rechts "Regel": Ziel, Bedingung, Wert, "Zusätzlich" (weitere Bedingungen, siehe unten) und Text. "Hinzufügen" legt eine neue Regel an, "Übernehmen" ändert die gewählte, "Entfernen" löscht sie, "Neu" leert das Formular.
+- Unten "Regeln": die Übersicht mit Art, Ziel, Bedingung und Text; in ihrer Titelzeile "Aus CAPL (*.can)…", "Laden…" und "Speichern unter…". Ein Klick auf eine Zeile zeigt die Regel im Formular, ein Klick auf das Häkchen in der Spalte "Aktiv" schaltet sie aus und ein (ausgeschaltete sind grau, Regeln mit unbrauchbarem Wert rot).
 
 Arten von Regeln:
 
 - Nachricht: bei jedem Empfang der Nachricht wird der Text ausgegeben.
 - Signal: der Text erscheint, wenn der Wert des Signals die Bedingung erfüllt: "jeder Wert", `==`, `!=`, `<`, `<=`, `>` oder `>=`. Der Wert ist eine Zahl (verglichen mit dem physikalischen Wert; Dezimalkomma und `0x..` erlaubt) oder ein Text der Wertetabelle (verglichen mit dem Rohwert, das Auswahlfeld bietet die Texte an).
 - Umgebungsvariable: wie beim Signal; Werte, die keine Zahl sind, nur mit `==` und `!=`.
+
+Das Feld "Zusätzlich" (nur Nachrichten und Signale) nimmt weitere Bedingungen an den Frame, mit `&&` verknüpft; alle müssen erfüllt sein:
+
+- `byte(0) == 0xCC`: Datenbyte (ab 0) mit `==`, `!=`, `<`, `<=`, `>`, `>=`
+- `byte(1) & 0x01`: mindestens eines der Bits der Maske gesetzt; `(byte(2) & 0x0F) == 3`: maskierter Wert
+- `PackCurrent < -100`: Signal der Nachricht, physikalischer Wert; `DriveMode.raw == 4`: Rohwert
+
+Beispiel: Nachricht `BatteryStatus`, zusätzlich `PackCurrent < -100 && StateOfCharge > 50`.
 
 Platzhalter im Text (mit printf-Angaben wie `%04X` oder `%.2f`):
 
@@ -196,8 +204,21 @@ Platzhalter im Text (mit printf-Angaben wie `%04X` oder `%.2f`):
 - `%s` Text der Wertetabelle bzw. Wert, `%v` Wert mit Einheit bzw. Werte-Text, `%u` Einheit
 - `%n` Name von Signal, Variable oder Nachricht, `%m` Nachricht, `%i` ID (z. B. `0x100`), `%t` Zeit in Sekunden, `%b` Datenbytes
 - `%%` Prozentzeichen
+- Werte des Frames mit Namen in geschweiften Klammern, die printf-Angabe davor: `%.1f{PackCurrent}` (Signal der Nachricht, physikalisch), `%X{DriveMode.raw}` (Rohwert), `%02X{byte(2)}` (Datenbyte), `%g{t}` (Zeit in s), `%.0f{t*1000}` (Zeit in ms), `%{id}`, `%{dlc}`, bei Umgebungsvariablen `%.2f{value}`. Ohne Buchstaben (`%{DriveMode}`) erscheint der Text der Wertetabelle bzw. der Wert; Unbekanntes ergibt `?`.
 
-Beispiele mit dem Demo-Trace: `Sportmodus %s (Rohwert %r)` → `Sportmodus Sport (Rohwert 4)`; `Drehzahl hoch: %d rpm` mit `MotorRPM > 8000` → `Drehzahl hoch: 9422 rpm`; `Bedienung %i: %b` für die Nachricht `DashboardControl` → `Bedienung 0x300: 00 00 00 00`.
+Beispiele mit dem Demo-Trace: `Sportmodus %s (Rohwert %r)` → `Sportmodus Sport (Rohwert 4)`; `Drehzahl hoch: %d rpm` mit `MotorRPM > 8000` → `Drehzahl hoch: 9422 rpm`; `Bedienung %i: %b` für die Nachricht `DashboardControl` → `Bedienung 0x300: 00 00 00 00`; `Rekuperation %.1f{PackCurrent} A bei %.0f{StateOfCharge} %%` für `BatteryStatus` mit der Zusatzbedingung oben → `Rekuperation -100.2 A bei 82 %`.
+
+Regeln aus einem CAPL-Programm: "Aus CAPL (*.can)…" liest ein CAPL-Programm (z. B. aus dem Ordner `Nodes`) und schlägt aus seinen Textausgaben (`writeLineEx`, `writeEx`, auf Wunsch auch `write`) Regeln vor. Das Fenster "Regeln aus CAPL" listet je Ausgabe Ereignis, Bedingung, Text, Hinweis und Zeile in der Datei; ein Klick auf das Kästchen wählt sie an oder ab, "Übernehmen" fügt die gewählten zu den Regeln hinzu (vorhandene gleiche Regeln werden nicht verdoppelt).
+
+![Regeln aus CAPL: Vorschau mit Bedingungen und Hinweisen](Screenshots/de/capl_import.png)
+
+Was übertragen wird:
+
+- Ereignis: `on message <Nachricht>` wird eine Nachrichtenregel (Präfixe wie `CAN::` oder `CAN1.` entfallen, `on message 0x51E` gilt der ID), `on envVar <Variable>` eine Regel der Umgebungsvariablen. Ausgaben in anderen Ereignissen (`on timer`, `on start`, `on key`, Funktionen) haben keinen Bezug zum Trace und werden nur gezählt.
+- Bedingungen der umgebenden `if`/`else`/`switch`, soweit sie nur vom Frame abhängen: `this.byte(n) == v`, `this.byte(n) & m`, `this.Signal == v` (Rohwert wie in CAPL, deshalb `Signal.raw`), `this.Signal.phys < v`, `getValue(this) == v` – auch über lokale Variablen (`rpm = this.MotorRPM.phys; if (rpm > 8000)`). `&&` wird übernommen, `||` ergibt mehrere Regeln, ein `else` die Umkehrung einer einzelnen Bedingung, `case 4:` den Vergleich mit 4.
+- Text: der Formatstring, die Argumente als Platzhalter: `timeNow()/100000.0` → `%g{t}`, `this.PackCurrent.phys` → `%.1f{PackCurrent}`, `this.byte(2)` → `%x{byte(2)}`, `getValue(this)` → `%d{value}`.
+
+Was nicht geht und als Hinweis erscheint: Bedingungen auf CAPL-Variablen (Zähler, Zustände, Timer, z. B. „nur bei Wechsel des Fahrmodus“) – die Regel gilt dann ohne diese Bedingung und ist nicht vorausgewählt; Werte aus CAPL-Variablen im Text stehen als `‹Ausdruck›` da. Ausgabeschalter der Form `Variable & KONSTANTE` (z. B. `if (write_selected & W_CPD)`) entfallen ohne Hinweis. Vorausgewählt sind die Regeln, deren Bedingungen vollständig übertragen wurden ("Ohne Hinweis zur Bedingung" stellt das wieder her, "Alle"/"Keine" wählen alles bzw. nichts).
 
 Die Texte der Regeln stehen in der Spalte "Bemerkung" der Trace-Tabelle, hinter einer eigenen Bemerkung (getrennt durch `|`); treffen mehrere Regeln zu, stehen alle da. Das Textfeld über der Tabelle findet sie. Sie werden beim Anzeigen berechnet und nicht in die Bemerkungsdatei geschrieben; Bearbeiten in der Spalte ändert nur die eigene Bemerkung. Die Regeln gelten auch für die Live-Aufzeichnung. Ein Rechtsklick auf eine Zeile der Trace-Tabelle (Nachricht, Signal oder Umgebungsvariable) bietet "Regel für Bemerkung anlegen…" an und öffnet das Fenster mit diesem Ziel.
 

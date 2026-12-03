@@ -7,15 +7,22 @@ Eine Regel gibt einen Text als Bemerkung aus, wenn
 - ein Signal einen Wert hat, der eine Bedingung erfüllt (kind 'signal'),
 - eine Umgebungsvariable einen Wert hat, der eine Bedingung erfüllt (kind 'env').
 
-Regel (dict): {'kind', 'message', 'id', 'signal', 'name', 'condition', 'value', 'text', 'enabled'}
+Regel (dict): {'kind', 'message', 'id', 'signal', 'name', 'condition', 'value', 'where', 'text', 'enabled'}
 Bedingung: 'any' (jeder Wert), '==', '!=', '<', '<=', '>', '>='. Der Wert ist eine Zahl (Dezimalkomma und 0x..
 erlaubt; verglichen mit dem physikalischen Wert) oder ein Text der Wertetabelle (verglichen mit dem Rohwert);
 Umgebungsvariablen mit nicht numerischem Wert nur mit == und != als Text.
+'where' (nur Nachrichten- und Signalregeln): weitere Bedingungen an den Frame, mit && verknüpft (parse_where):
+byte(n) == 0xCC, byte(n) & 0x01 (Bit gesetzt), (byte(n) & 0x0F) == 3, Signal == 4 (physikalisch),
+Signal.raw == 4 (Rohwert); Vergleiche ==, !=, <, <=, >, >=.
 
 Platzhalter im Text (format_text): %d, %x, %X, %o, %f, %e, %g, %s mit printf-Angaben wie %04X oder %.2f
 (%d = physikalischer Wert gerundet, %x/%X/%o = Rohwert, %f/%e/%g = physikalischer Wert, %s = Text der
 Wertetabelle bzw. Wert), dazu %v (Wert mit Einheit bzw. Werte-Text), %r (Rohwert dezimal), %u (Einheit),
 %n (Name von Signal/Variable/Nachricht), %m (Nachricht), %i (ID), %t (Zeit in s), %b (Datenbytes), %% (%).
+Werte des Frames mit Namen in geschweiften Klammern, mit printf-Angabe davor (frame_value): %.1f{PackCurrent}
+(Signal der Nachricht, physikalisch), %X{Signal.raw}, %02X{byte(3)}, %g{t} (Zeit in s), %g{t*1000} (Zeit mal
+Faktor), {id}, {dlc}, {value} (Wert der Umgebungsvariablen). Ohne Buchstaben: Werte-Text bzw. passende
+Darstellung. Unbekannte Namen ergeben '?'.
 
 Die Regeln stehen in einer Datei neben dem Trace: <Name des Traces ohne Endung>_rules.json (rules_path).
 Bemerkungen aus Regeln werden nicht gespeichert, sondern bei der Anzeige berechnet (RuleSet.texts).
@@ -43,10 +50,15 @@ SUFFIX = '_rules.json'
 KINDS = ('message', 'signal', 'env')
 CONDITIONS = ('any', '==', '!=', '<', '<=', '>', '>=')
 CHECKED, UNCHECKED = '☑', '☐'
-PLACEHOLDER_RE = re.compile(r'%(?:(%)|([-+0 #]*\d*(?:\.\d+)?)([dxXofeEgGs])|([vrunmitb]))')
+PLACEHOLDER_RE = re.compile(r'%(?:(%)|([-+0 #]*\d*(?:\.\d+)?)([diuoxXcfeEgGs]?)\{([^{}]+)\}'
+                            r'|([-+0 #]*\d*(?:\.\d+)?)([dxXofeEgGs])|([vrunmitb]))')
 PLACEHOLDER_HELP = ('Platzhalter: %d Wert ganzzahlig · %f Wert (z. B. %.2f) · %x/%X Rohwert hex (z. B. %04X) · '
                     '%r Rohwert · %s Werte-Text · %v Wert mit Einheit · %u Einheit · %n Name · %m Nachricht · '
-                    '%i ID · %t Zeit · %b Datenbytes · %% Prozentzeichen')
+                    '%i ID · %t Zeit · %b Datenbytes · %% Prozentzeichen · Werte des Frames: %.1f{Signal}, '
+                    '%02X{byte(2)}, %g{t}')
+WHERE_HELP = ('Zusätzlich (UND): z. B. byte(0) == 0xCC && byte(1) & 0x01 && DriveMode == 4 '
+              '(Signal physikalisch, Signal.raw = Rohwert)')
+COMPARISONS = ('==', '!=', '<=', '>=', '<', '>')
 
 
 # ---------------------------------------------------------------- rules and files
@@ -74,7 +86,10 @@ def normalize_rule(item):
             'signal': str(item.get('signal') or ''), 'name': str(item.get('name') or ''),
             'condition': item.get('condition') if item.get('condition') in CONDITIONS else 'any',
             'value': str(item.get('value') if item.get('value') is not None else ''),
+            'where': ' '.join(str(item.get('where') or '').split()),
             'text': ' '.join(text.split()), 'enabled': item.get('enabled') is not False}
+    if rule['kind'] == 'env':
+        rule['where'] = ''
     if rule['kind'] == 'message':
         rule['condition'], rule['value'] = 'any', ''
         if not rule['message'] and identifier is None:
@@ -158,6 +173,17 @@ def target_text(rule):
     return rule['name']
 
 
+def rule_condition_text(rule):
+    """Condition of a rule for the overview: value condition and 'where', joined with &&."""
+    parts = []
+    if rule['kind'] != 'message':
+        parts.append(condition_text(rule['condition']) if rule['condition'] == 'any'
+                     else '%s %s' % (rule['condition'], rule['value']))
+    if rule.get('where'):
+        parts.append(rule['where'])
+    return ' && '.join(parts)
+
+
 def kind_text(kind):
     return {'message': tr('Nachricht'), 'signal': tr('Signal'), 'env': tr('Umgebungsvariable')}.get(kind, kind)
 
@@ -197,18 +223,108 @@ def _value_number(value):
     return '' if value is None else js_str(float('%.10g' % value))
 
 
+_WHERE_TOKEN_RE = re.compile(r'\s*(0[xX][0-9a-fA-F]+|-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?|[A-Za-z_]\w*(?:\.\w+)?'
+                             r'|==|!=|<=|>=|[<>&()])')
+
+
+class WhereAtom(object):
+    """One condition of 'where': operand 'byte(n)', 'Signal' or 'Signal.raw', optional mask, comparison."""
+    __slots__ = ('key', 'mask', 'op', 'value')
+
+    def text(self):
+        operand = self.key
+        if self.mask is not None:
+            operand = '%s & 0x%02X' % (operand, self.mask)
+            if self.op is not None:
+                operand = '(%s)' % operand
+        if self.op is None:
+            return operand
+        value = self.value
+        if self.key.startswith('byte(') or self.mask is not None:
+            shown = '0x%02X' % int(value) if float(value).is_integer() and value >= 0 else _value_number(value)
+        else:
+            shown = _value_number(value)
+        return '%s %s %s' % (operand, self.op, shown)
+
+
+def _literal(text):
+    value = number(text)
+    if value is None:
+        raise ValueError(tr('Ungültige Zusatzbedingung: %s') % text)
+    return value
+
+
+def parse_where(text):
+    """Atoms (WhereAtom) of a 'where' text; raises ValueError (translated) for one it does not understand."""
+    atoms = []
+    for part in [item.strip() for item in str(text or '').split('&&')]:
+        if not part:
+            continue
+        tokens, position = [], 0
+        while position < len(part):
+            match = _WHERE_TOKEN_RE.match(part, position)
+            if match is None or not match.group(1):
+                raise ValueError(tr('Ungültige Zusatzbedingung: %s') % part)
+            tokens.append(match.group(1))
+            position = match.end()
+        atom = WhereAtom()
+        atom.mask = atom.op = atom.value = None
+        index = 0
+        opened = tokens[:1] == ['(']
+        if opened:
+            index = 1
+        try:
+            name = tokens[index]
+            if name == 'byte':
+                if tokens[index + 1] != '(' or tokens[index + 3] != ')':
+                    raise IndexError
+                atom.key = 'byte(%d)' % int(_literal(tokens[index + 2]))
+                index += 4
+            elif re.match(r'^[A-Za-z_]\w*(?:\.(?:raw|phys))?$', name) and name != 'byte':
+                atom.key = name[:-5] if name.endswith('.phys') else name
+                index += 1
+            else:
+                raise IndexError
+            if index < len(tokens) and tokens[index] == '&':
+                atom.mask = int(_literal(tokens[index + 1]))
+                index += 2
+            if opened:
+                if tokens[index] != ')':
+                    raise IndexError
+                index += 1
+            if index < len(tokens):
+                if tokens[index] not in COMPARISONS:
+                    raise IndexError
+                atom.op = tokens[index]
+                atom.value = _literal(tokens[index + 1])
+                index += 2
+            if index != len(tokens) or (atom.op is None and atom.mask is None):
+                raise IndexError
+        except (IndexError, ValueError):
+            raise ValueError(tr('Ungültige Zusatzbedingung: %s') % part)
+        atoms.append(atom)
+    return atoms
+
+
+def where_text(atoms):
+    return ' && '.join(atom.text() for atom in atoms)
+
+
 def format_text(template, info):
     """The text of a rule with its placeholders replaced (see the module text); info: dict with name, message,
     id, time, data, raw, physical, text, unit, length (bits of the raw value)."""
     raw, physical = info.get('raw'), info.get('physical')
     value_text = info.get('text') or (_value_number(physical) if physical is not None else '')
+    lookup = info.get('lookup')
 
     def replace(match):
         if match.group(1):
             return '%'
-        letter = match.group(3)
+        if match.group(4):
+            return _frame_placeholder(match.group(2) or '', match.group(3), match.group(4).strip(), lookup)
+        letter = match.group(6)
         if letter:
-            spec = match.group(2) or ''
+            spec = match.group(5) or ''
             if letter == 's':
                 return ('%' + spec + 's') % value_text
             if letter in 'xXo':
@@ -231,7 +347,7 @@ def format_text(template, info):
                 return ('%' + spec + letter) % value
             except (TypeError, ValueError):
                 return ''
-        letter = match.group(4)
+        letter = match.group(7)
         if letter == 'v':
             if info.get('text'):
                 return info['text']
@@ -254,6 +370,32 @@ def format_text(template, info):
             return '' if data is None else ' '.join('%02X' % byte for byte in data)
         return match.group(0)
     return PLACEHOLDER_RE.sub(replace, template)
+
+
+def _frame_placeholder(spec, letter, key, lookup):
+    """%<spec><letter>{key}: a value of the frame (see the module text), '?' if unknown."""
+    found = lookup(key) if lookup is not None else None
+    if found is None:
+        return '?'
+    value, text, default = found  # number (or None), text of the value table, default format
+    if not letter or letter == 's':
+        if text:
+            return ('%' + spec + 's') % text
+        if value is None:
+            return '?'
+        shown = default % value if default else _value_number(value)
+        return ('%' + spec + 's') % shown
+    if value is None:
+        return '?'
+    try:
+        if letter in 'diuoxXc':
+            number_ = int(round(value))
+            if letter in 'oxX' and number_ < 0:
+                number_ &= (1 << 64) - 1
+            return ('%' + spec + letter) % number_
+        return ('%' + spec + letter) % float(value)
+    except (TypeError, ValueError, OverflowError):
+        return '?'
 
 
 class _Compiled(object):
@@ -297,13 +439,14 @@ def compile_rule(rule, signal=None, variable=None):
 class RuleSet(object):
     """Compiled rules for the rows of the Trace Viewer. decoder(signal) gives a SignalDecoder (cached by the
     viewer); environment: the environment variables of the database (units, value tables). Rules with an
-    unusable value are left out (errors: {index: text})."""
+    unusable value or 'where' are left out (errors: {index: text})."""
 
     def __init__(self, rules, decoder, environment=None):
         self.decoder = decoder
         self.environment = environment or {}
         self.by_message, self.by_id, self.by_env = {}, {}, {}
         self.errors = {}
+        self.where = {}  # id(rule) -> [WhereAtom]
         for index, rule in enumerate(rules or ()):
             if not rule.get('enabled', True):
                 continue
@@ -314,7 +457,13 @@ class RuleSet(object):
                     self.errors[index] = str(error)
                     continue
                 self.by_env.setdefault(rule['name'], []).append(compiled)
-            elif rule['kind'] == 'signal' or rule['message']:
+                continue
+            try:
+                self.where[id(rule)] = parse_where(rule.get('where'))
+            except ValueError as error:
+                self.errors[index] = str(error)
+                continue
+            if rule['kind'] == 'signal' or rule['message']:
                 # signal rules are compiled with the signal of the frame's message (value table)
                 self.by_message.setdefault(rule['message'], []).append(rule)
             else:
@@ -339,47 +488,114 @@ class RuleSet(object):
         if not entries:
             return []
         texts = []
+        values = {}  # decoded values of this frame, shared by its rules
         for rule in entries:
+            if not all(self._holds(row, message, atom, values) for atom in self.where.get(id(rule)) or ()):
+                continue
             if rule['kind'] == 'message':
-                info = {'name': message['name'] if message else '', 'message': message['name'] if message else '',
-                        'id': row.id, 'time': row.time, 'data': row.data}
+                name = message['name'] if message else ''
+                info = {'name': name, 'message': name, 'id': row.id, 'time': row.time, 'data': row.data,
+                        'lookup': self._lookup(row, message, values)}
                 texts.append(format_text(rule['text'], info))
                 continue
-            text = self._signal_text(row, message, rule)
+            text = self._signal_text(row, message, rule, values)
             if text is not None:
                 texts.append(text)
         return texts
 
-    def _signal_text(self, row, message, rule):
-        key = (id(message), rule['signal'])
+    # ---- values of a frame
+
+    def _signal(self, message, name):
+        key = (id(message), name)
         known = self._signals.get(key)
         if known is None:
-            signal = next((item for item in message.get('signals') or () if item.get('name') == rule['signal']),
+            signal = next((item for item in (message or {}).get('signals') or () if item.get('name') == name),
                           None)
             known = self._signals[key] = (signal, {})
-        signal, compiled_rules = known
-        if signal is None:
-            return None
-        compiled = compiled_rules.get(id(rule))
-        if id(rule) not in compiled_rules:
-            try:
-                compiled = compile_rule(rule, signal)
-            except ValueError:
-                compiled = None
-            compiled_rules[id(rule)] = compiled
-        if compiled is None:
-            return None
-        decoder = self.decoder(signal)
-        decoded = decoder.decode(row) if decoder.valid else None
+        return known
+
+    def _decoded(self, row, message, name, values):
+        """(raw, physical, status, signal, decoder) of a signal of the frame's message, None if missing."""
+        if name in values:
+            return values[name]
+        signal = self._signal(message, name)[0] if message else None
+        result = None
+        if signal is not None:
+            decoder = self.decoder(signal)
+            decoded = decoder.decode(row) if decoder.valid else None
+            if decoded is not None:
+                result = decoded + (signal, decoder)
+        values[name] = result
+        return result
+
+    def _operand(self, row, message, key, values):
+        """Number of a 'where' operand: byte(n), Signal (physical) or Signal.raw; None if missing."""
+        if key.startswith('byte('):
+            index = int(key[5:-1])
+            return row.data[index] if index < len(row.data) else None
+        raw = key.endswith('.raw')
+        decoded = self._decoded(row, message, key[:-4] if raw else key, values)
         if decoded is None:
             return None
-        raw, physical, status = decoded
+        return decoded[0] if raw else decoded[1]
+
+    def _holds(self, row, message, atom, values):
+        current = self._operand(row, message, atom.key, values)
+        if current is None:
+            return False
+        if atom.mask is not None:
+            current = int(current) & atom.mask
+            if atom.op is None:
+                return current != 0
+        return compare(float(current), atom.op, atom.value)
+
+    def _lookup(self, row, message, values):
+        def lookup(key):
+            match = re.match(r'^t\s*(?:([*/])\s*([0-9.eE+-]+))?$', key)
+            if match:
+                factor = number(match.group(2)) if match.group(2) else 1.0
+                if not factor:
+                    return None
+                time = row.time * factor if match.group(1) != '/' else row.time / factor
+                return time, '', '%.6f' if not match.group(1) else None
+            if key == 'id':
+                return row.id, '', '0x%X'
+            if key == 'dlc':
+                return len(row.data), '', '%d'
+            if re.match(r'^byte\(\d+\)$', key):
+                value = self._operand(row, message, key, values)
+                return None if value is None else (value, '', '%02X')
+            raw = key.endswith('.raw')
+            decoded = self._decoded(row, message, key[:-4] if raw else key, values)
+            if decoded is None:
+                return None
+            if raw:
+                return decoded[0], '', '%d'
+            return decoded[1], decoded[2], None
+        return lookup
+
+    def _signal_text(self, row, message, rule, values):
+        signal, compiled_rules = self._signal(message, rule['signal'])
+        if signal is None:
+            return None
+        if id(rule) not in compiled_rules:
+            try:
+                compiled_rules[id(rule)] = compile_rule(rule, signal)
+            except ValueError:
+                compiled_rules[id(rule)] = None
+        compiled = compiled_rules[id(rule)]
+        if compiled is None:
+            return None
+        decoded = self._decoded(row, message, rule['signal'], values)
+        if decoded is None:
+            return None
+        raw, physical, status, signal, decoder = decoded
         current = float(raw) if compiled.raw else physical
         if not math.isfinite(current) or not compare(current, rule['condition'], compiled.value):
             return None
         info = {'name': signal['name'], 'message': message['name'], 'id': row.id, 'time': row.time,
                 'data': row.data, 'raw': raw, 'physical': physical, 'text': status, 'unit': signal.get('unit') or '',
-                'length': decoder.length}
+                'length': decoder.length, 'lookup': self._lookup(row, message, values)}
         return format_text(rule['text'], info)
 
     def _env_texts(self, row, entries):
@@ -399,8 +615,21 @@ class RuleSet(object):
                     current = physical
                 if not compare(current, rule['condition'], compiled.value):
                     continue
+
+            def lookup(key, physical=physical, status=status, text=text):
+                if key == 'value':
+                    return physical, status or (text if physical is None else ''), None
+                match = re.match(r'^t\s*(?:([*/])\s*([0-9.eE+-]+))?$', key)
+                if match:
+                    factor = number(match.group(2)) if match.group(2) else 1.0
+                    if not factor:
+                        return None
+                    time = row.time * factor if match.group(1) != '/' else row.time / factor
+                    return time, '', '%.6f' if not match.group(1) else None
+                return None
             info = {'name': row.name, 'time': row.time, 'raw': physical, 'physical': physical,
-                    'text': status or (text if physical is None else ''), 'unit': variable.get('unit') or ''}
+                    'text': status or (text if physical is None else ''), 'unit': variable.get('unit') or '',
+                    'lookup': lookup}
             texts.append(format_text(rule['text'], info))
         return texts
 
@@ -484,16 +713,19 @@ if tk is not None:
             self.condition = tk.StringVar(value=condition_text('any'))
             self.value = tk.StringVar()
             self.text = tk.StringVar()
+            self.where = tk.StringVar()
 
             # overview of the rules (bottom)
             rules_card, bar = theme.pane(body, tr('Regeln'))
             rules_card.pack(side=tk.BOTTOM, fill=tk.BOTH, expand=True, pady=(10, 0))
             ttk.Button(bar, text=tr('Speichern unter…'), command=self.save_as).pack(side=tk.RIGHT, padx=4, pady=2)
             ttk.Button(bar, text=tr('Laden…'), command=self.load).pack(side=tk.RIGHT, padx=4, pady=2)
+            ttk.Button(bar, text=tr('Aus CAPL (*.can)…'), command=self.import_capl).pack(side=tk.RIGHT, padx=4,
+                                                                                       pady=2)
             frame = ttk.Frame(rules_card, padding=(4, 4, 0, 4))
             frame.pack(fill=tk.BOTH, expand=True)
             columns = (('active', 'Aktiv', 64, 'center'), ('kind', 'Art', 170, 'w'),
-                       ('target', 'Ziel', 240, 'w'), ('condition', 'Bedingung', 140, 'w'),
+                       ('target', 'Ziel', 240, 'w'), ('condition', 'Bedingung', 220, 'w'),
                        ('text', 'Text', 300, 'w'))
             tree = self.rules_tree = ttk.Treeview(frame, columns=[c[0] for c in columns], show='headings',
                                                   selectmode='browse', height=7)
@@ -548,16 +780,20 @@ if tk is not None:
             self.condition_box.bind('<<ComboboxSelected>>', lambda event: self._update_form_state())
             self.value_box = ttk.Combobox(form, textvariable=self.value, width=18)
             self.value_box.grid(row=1, column=2, sticky=tk.EW, padx=(8, 0), pady=3)
-            ttk.Label(form, text=tr('Text:')).grid(row=2, column=0, sticky=tk.W, pady=3)
+            ttk.Label(form, text=tr('Zusätzlich:')).grid(row=2, column=0, sticky=tk.W, pady=3)
+            self.where_entry = ttk.Entry(form, textvariable=self.where, width=36)
+            self.where_entry.grid(row=2, column=1, columnspan=2, sticky=tk.EW, padx=(8, 0), pady=3)
+            theme.bind_tooltip(self.where_entry, lambda: tr(WHERE_HELP))
+            ttk.Label(form, text=tr('Text:')).grid(row=3, column=0, sticky=tk.W, pady=3)
             text_entry = ttk.Entry(form, textvariable=self.text, width=36)
-            text_entry.grid(row=2, column=1, columnspan=2, sticky=tk.EW, padx=(8, 0), pady=3)
+            text_entry.grid(row=3, column=1, columnspan=2, sticky=tk.EW, padx=(8, 0), pady=3)
             text_entry.bind('<Return>', lambda event: self.apply())
             form.columnconfigure(2, weight=1)
             hint = ttk.Label(form, text=tr(PLACEHOLDER_HELP), foreground=C.MUTED, font=theme.font_axis,
                              justify=tk.LEFT, wraplength=330)
-            hint.grid(row=3, column=0, columnspan=3, sticky=tk.EW, pady=(6, 0))
+            hint.grid(row=4, column=0, columnspan=3, sticky=tk.EW, pady=(6, 0))
             buttons = ttk.Frame(form)
-            buttons.grid(row=4, column=0, columnspan=3, sticky=tk.EW, pady=(12, 0))
+            buttons.grid(row=5, column=0, columnspan=3, sticky=tk.EW, pady=(12, 0))
             ttk.Button(buttons, text=tr('Neu'), command=self.new).pack(side=tk.LEFT)
             self.remove_button = ttk.Button(buttons, text=tr('Entfernen'), command=self.remove)
             self.remove_button.pack(side=tk.LEFT, padx=(6, 0))
@@ -664,6 +900,8 @@ if tk is not None:
             self.condition_box.state(['disabled'] if message else ['!disabled', 'readonly'])
             any_value = self._condition() == 'any'
             self.value_box.state(['disabled'] if message or any_value else ['!disabled'])
+            env = self.target is not None and self.target.get('kind') == 'env'
+            self.where_entry.state(['disabled'] if env else ['!disabled'])
             self.apply_button.configure(text=tr('Übernehmen') if self.editing is not None else tr('Hinzufügen'))
             self.remove_button.state(['!disabled'] if self.editing is not None else ['disabled'])
 
@@ -674,7 +912,7 @@ if tk is not None:
         @staticmethod
         def _blank():
             return {'kind': 'message', 'message': '', 'id': None, 'signal': '', 'name': '', 'condition': 'any',
-                    'value': '', 'text': '', 'enabled': True}
+                    'value': '', 'where': '', 'text': '', 'enabled': True}
 
         # ---- form
 
@@ -683,6 +921,7 @@ if tk is not None:
             self.editing = None
             self.condition.set(condition_text('any'))
             self.value.set('')
+            self.where.set('')
             self.text.set('')
             self.rules_tree.selection_remove(*self.rules_tree.selection())
             self._show_target()
@@ -706,6 +945,12 @@ if tk is not None:
             rule = dict(self._blank(), **self.target)
             rule.update({'condition': self._condition(), 'value': self.value.get().strip(),
                          'text': self.text.get()})
+            if rule['kind'] != 'env':
+                try:
+                    rule['where'] = where_text(parse_where(self.where.get()))
+                except ValueError as error:
+                    messagebox.showerror(tr('Comment Rules'), str(error), parent=self.window)
+                    return
             if self.editing is not None:
                 rule['enabled'] = self.rules[self.editing].get('enabled', True)
             if rule['kind'] != 'message' and rule['condition'] != 'any' and not rule['value']:
@@ -752,9 +997,7 @@ if tk is not None:
             tree.delete(*tree.get_children())
             source = self.source()
             for index, rule in enumerate(self.rules):
-                condition = '' if rule['kind'] == 'message' else (
-                    condition_text(rule['condition']) if rule['condition'] == 'any'
-                    else '%s %s' % (rule['condition'], rule['value']))
+                condition = rule_condition_text(rule)
                 tags = () if rule.get('enabled', True) else ('off',)
                 if index in (source.get('rule_errors') or {}):
                     tags = ('invalid',)
@@ -792,6 +1035,7 @@ if tk is not None:
             self.target = dict((key, rule[key]) for key in ('kind', 'message', 'id', 'signal', 'name'))
             self.condition.set(condition_text(rule['condition']))
             self.value.set(rule['value'])
+            self.where.set(rule.get('where', ''))
             self.text.set(rule['text'])
             self.fill_targets()
             self._show_target()
@@ -834,6 +1078,40 @@ if tk is not None:
                                      parent=self.window)
                 return
             self.set_status('Regeln gespeichert: %s', target)
+
+        def import_capl(self):
+            """Button "Aus CAPL (*.can)…": rules from the writeLineEx outputs of a CAPL program."""
+            from CAN_CaplImport import CaplImportDialog, decode_capl
+            from CAN_Common import program_dir
+            folder = self.settings.get('capl_folder') or os.path.join(program_dir(), 'Nodes')
+            if not os.path.isdir(folder):
+                folder = self._folder()
+            path = filedialog.askopenfilename(
+                parent=self.window, title=tr('CAPL-Programm wählen'), initialdir=folder,
+                filetypes=[(tr('CAPL-Programm') + ' (*.can)', '*.can'), (tr('Alle Dateien'), '*')])
+            if not path:
+                return
+            self.settings['capl_folder'] = os.path.dirname(path)
+            try:
+                with open(path, 'rb') as handle:
+                    text = decode_capl(handle.read())
+            except OSError as error:
+                messagebox.showerror(tr('Comment Rules'), tr('Datei nicht gelesen: %s') % error, parent=self.window)
+                return
+            source = self.source()
+            database = {'messages': source.get('messages') or [], 'environment': source.get('db_environment') or {}}
+            CaplImportDialog(self.window, path, text, database, self._capl_rules, self.settings)
+
+        def _capl_rules(self, rules):
+            added = [rule for rule in rules if rule not in self.rules]
+            if not added:
+                self.set_status('Keine neuen Regeln übernommen.')
+                return
+            self.rules.extend(added)
+            self.set_status('%s Regeln aus CAPL übernommen.', str(len(added)))
+            self._changed()
+            self.new()
+            self.rules_tree.see(str(len(self.rules) - 1))
 
         # ---- window
 
