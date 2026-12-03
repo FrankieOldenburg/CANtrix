@@ -240,6 +240,14 @@ Die Zeitstempel entstehen am Rechner und können durch die serielle Übertragung
 
 **OK** legt für die aktiven Pins eine zusätzliche DBC an und lädt sie in die aktuelle Konfiguration. Die Geräte-, Pin- und Zyklusparameter werden mit der `.canconfig` gespeichert. Der Dialog erstellt die Konfiguration und DBC-Definitionen. Die zyklische Abfrage und Ausgabe an der Hardware sind ein separater Betriebsmodus, der hier noch fehlt.
 
+### Shelly The Pill
+
+**Einstellungen > Shelly The Pill** bindet eine Shelly The Pill mit dem Analog-Add-on 0–30 V als Eingang der Live-Aufzeichnung ein: den Analogeingang (`voltmeter:200`, 0–30 V) und die beiden Digitaleingänge (`input:201`, `input:202`). Im Dialog stehen die IP-Adresse der Pill, **Gerät prüfen** (zeigt Firmware und aktuelle Werte), **Pill einrichten** (setzt den Modus `analog_in` mit zwei Digitaleingängen, falls die Pill anders eingestellt ist), die Meldeschwelle des Analogeingangs (0,05–5 V; kleinere Änderungen meldet die Pill nicht) und je Eingang ein Häkchen mit dem Namen der Umgebungsvariable.
+
+**OK** legt eine DBC `Database/Shelly/Shelly-Pill-<Konfiguration>.dbc` mit den Umgebungsvariablen an (digital mit den Werten Low/High) und lädt sie in die Konfiguration; die Einstellungen werden in der `.canconfig` gespeichert. Während die Live-Aufzeichnung läuft, verbindet sich CANtrix über WebSocket (`ws://<IP>/rpc`) mit der Pill, liest die aktuellen Werte und bekommt danach jede Änderung gemeldet. Die Werte erscheinen im Trace Viewer als Umgebungsvariablen, in der Grafik, in verknüpften Panels und für die Trigger von Logic Analyzer und Oszilloskop. Der Verbindungsstatus steht in der Statusübersicht (Zeile „Shelly“); bricht die Verbindung ab, verbindet CANtrix sich alle 2 s neu.
+
+Als Zeitstempel einer Änderung gilt die Messzeit der Pill (`ts`, Uhr per NTP), damit die WLAN-Verzögerung (gemessen 20–130 ms) wegfällt. Weicht die Uhr der Pill mehr als 2 s von der des PCs ab, gilt der Empfang im PC; ebenso für die ersten Werte nach dem Verbinden. Digitaleingänge meldet die Pill sofort (auch Prellen im Bereich von 10–30 ms), den Analogeingang höchstens einmal pro Sekunde. Eine Pill mit Passwort wird nicht unterstützt.
+
 ### TRACE32-Variablen
 
 Im Zustand Live kann der Trace Viewer zusätzlich Variablen eines laufenden Lauterbach-TRACE32-Debuggers lesen und in der Trace-Tabelle anzeigen (Haken "TRACE32" in der Titelzeile des Trace-Bereichs, Einstellungen unter "Einstellungen > TRACE32").

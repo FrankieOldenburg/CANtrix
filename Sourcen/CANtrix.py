@@ -44,6 +44,7 @@ from CAN_RecorderSettings import (BITRATES as RECORDER_BITRATES, DATA_BITRATES a
 from CAN_TraceViewer import DASH, SectionWindow, absolute_time_text, de_int, natural_key, trace_channels
 from CAN_Traces import TraceConfigWindow, config_traces, load_traces, normalize_traces, trace_summary
 from CAN_VectorIO import VectorIODialog, create_vector_io_database, normalize_vector_io
+from CAN_Shelly import ShellyDialog, ShellyReader, create_shelly_database, normalize_shelly
 from CAN_BLEMonitor import assign_names, create_ble_database, normalize_ble_variables
 from CAN_DbcEditor import copy_generated_dbc, generated_category
 from CAN_TraceWriters import write_trace
@@ -279,6 +280,12 @@ if tk is not None:
             # them combined ({'name', 'path', 'messages', 'environment', 'databases'}), None without one.
             self.database_entries = []
             self.vector_io = None
+            self.shelly = None  # Shelly The Pill (CAN_Shelly.py): read while the live recording runs
+            self.shelly_reader = None
+            self.shelly_queue = queue.Queue()
+            self.shelly_text = ''
+            self._shelly_state = None
+            self._live_running = False
             self.ble_variables = []  # environment variables of the BLE Monitor
             self.ble_values = {}  # their latest values, by name
             self.ble_pending = collections.deque(maxlen=10000)  # values while no Trace Viewer is open
@@ -452,6 +459,7 @@ if tk is not None:
             settings_menu.add_command(label=tr('CAN Trace Viewer'), command=self.choose_channel)
             settings_menu.add_command(label=tr('CAN Trace Recorder'), command=self.configure_recorder)
             settings_menu.add_command(label=tr('Vector I/O Configuration'), command=self.configure_vector_io)
+            settings_menu.add_command(label=tr('Shelly The Pill'), command=self.configure_shelly)
             settings_menu.add_command(label=tr('TRACE32'), command=self.configure_debugger)
             menubar.add_cascade(label=tr('Einstellungen'), menu=settings_menu)
 
@@ -602,7 +610,8 @@ if tk is not None:
                           ('Online', lambda: self._tray_source('live'), {'checked': source == 'live'}),
                           ('Offline', lambda: self._tray_source('trace'), {'checked': source != 'live'})))
             settings = (('CAN Trace Viewer', self.choose_channel), ('CAN Trace Recorder', self.configure_recorder),
-                        ('Vector I/O Configuration', self.configure_vector_io), ('TRACE32', self.configure_debugger))
+                        ('Vector I/O Configuration', self.configure_vector_io), ('Shelly The Pill', self.configure_shelly),
+                        ('TRACE32', self.configure_debugger))
             items.extend((None, (tr('Einstellungen'),
                                  [(tr(label), lambda command=command: self._tray_dialog(command))
                                   for label, command in settings])))
@@ -1016,6 +1025,8 @@ if tk is not None:
             connected = self.connection_text.startswith(('Verbunden', 'Connected'))
             rows.append((tr('Verbindung'), self.connection_text or tr('Nicht verbunden'),
                          'ok' if connected else ''))
+            if self.shelly_text:
+                rows.append(('Shelly', self.shelly_text, {'connected': 'ok', 'error': 'error'}.get(self._shelly_state, '')))
             rows.extend((tr('Hinweis'), error, 'error') for error in self.errors)
             self.status_rows = rows
             self._draw_status()
@@ -1477,6 +1488,8 @@ if tk is not None:
                 return
             if self.vector_io and self.vector_io.get('database') in renamed:
                 self.vector_io = dict(self.vector_io, database=renamed[self.vector_io['database']])
+            if self.shelly and self.shelly.get('database') in renamed:
+                self.shelly = dict(self.shelly, database=renamed[self.shelly['database']])
             viewer = self._viewer()
             if viewer is not None:
                 old = viewer.debugger_settings.get('environment_database')
@@ -1819,6 +1832,8 @@ if tk is not None:
         def _recording_changed(self, running):
             """The recording of the Trace Viewer started or stopped: buttons and live plugins follow."""
             self._update_recording_buttons()
+            self._live_running = running
+            self._update_shelly()
             if running:
                 for run in self._live_plugins():
                     run.begin_recording()
@@ -1912,6 +1927,78 @@ if tk is not None:
                 config['database'] = path
             self.vector_io = config
             self._generated_database_changed(old_path, path)
+
+        def configure_shelly(self):
+            """Menu 'Einstellungen > Shelly The Pill': host and inputs; their values join the live recording."""
+            config = ShellyDialog(self.root, self.shelly).result
+            if config is None:
+                return
+            try:
+                path = create_shelly_database(config, config_name=config_name(self.config_path))
+            except (OSError, ValueError) as error:
+                messagebox.showerror(tr('Shelly The Pill'),
+                                     tr('Shelly-Datenbasis konnte nicht erstellt werden: %s') % error,
+                                     parent=self.root)
+                return
+            old_path = (self.shelly or {}).get('database')
+            if path:
+                config['database'] = path
+            self._stop_shelly()
+            self.shelly = config
+            self._generated_database_changed(old_path, path)
+            viewer = self._viewer()
+            if path and viewer is not None and not viewer.show_environment.get():
+                viewer.show_environment.set(True)  # the inputs are environment variables
+                viewer.on_row_kinds()
+            self._update_shelly()
+
+        def _update_shelly(self):
+            """Read The Pill only while the live recording runs and inputs are configured."""
+            wanted = self._live_running and self.shelly and self.shelly['pins']
+            if wanted and self.shelly_reader is None:
+                self.shelly_queue = queue.Queue()
+                self.shelly_reader = ShellyReader(self.shelly, self.shelly_queue)
+                self.shelly_reader.start()
+                self.root.after(50, self._poll_shelly)
+            elif not wanted:
+                self._stop_shelly()
+
+        def _stop_shelly(self):
+            if self.shelly_reader is not None:
+                self.shelly_reader.stop()
+                self._drain_shelly()
+                self.shelly_reader = None
+            self._shelly_state = None
+            if self.shelly_text:
+                self.shelly_text = ''
+                self.render_status()
+
+        def _poll_shelly(self):
+            if self.shelly_reader is None:
+                return
+            self._drain_shelly()
+            self.root.after(50, self._poll_shelly)
+
+        def _drain_shelly(self):
+            samples = []
+            while True:
+                try:
+                    item = self.shelly_queue.get_nowait()
+                except queue.Empty:
+                    break
+                if item[0] == 'samples':
+                    samples.extend(item[1])
+                elif self.shelly_reader is not None and not self.shelly_reader._stop_event.is_set():
+                    _, state, text, args = item
+                    self._shelly_state = state
+                    self.shelly_text = tr(text) % args if text else ''
+                    self.render_status()
+            if samples:
+                latest = dict((name, text) for _, name, text in samples)
+                self._live_environment(latest)
+                viewer = self._viewer()
+                if viewer is not None:
+                    viewer.add_environment_samples(samples)
 
         def set_ble_variables(self, variables):
             """BLE Monitor: write the database of its environment variables and add it to the databases."""
@@ -2167,8 +2254,11 @@ if tk is not None:
             vector_io = dict(self.vector_io) if self.vector_io else None
             if vector_io and vector_io.get('database'):
                 vector_io['database'] = rel(vector_io['database'])
+            shelly = dict(self.shelly) if self.shelly else None
+            if shelly and shelly.get('database'):
+                shelly['database'] = rel(shelly['database'])
             # 'database' (first path) keeps the configuration readable for older versions.
-            return {'vector_io': vector_io, 'ble_variables': self.ble_variables,
+            return {'vector_io': vector_io, 'shelly': shelly, 'ble_variables': self.ble_variables,
                     'format': CONFIG_FORMAT, 'version': 1,
                     'docked': self.docked.get() or self._tray_docked,
                     'speed': self.speed_var.get(), 'follow_cursor': self.follow_var.get(), 'databases': rel_entries(self.database_entries),
@@ -2268,6 +2358,8 @@ if tk is not None:
             self.generator_entries = []
             self.database_entries = []
             self.vector_io = None
+            self._stop_shelly()
+            self.shelly = None
             self.ble_variables = []
             self.ble_values = {}
             self.ble_pending.clear()
@@ -2531,6 +2623,28 @@ if tk is not None:
                 databases.append({'path': path, 'channel': None})
             return config, databases
 
+        def _restore_shelly(self, saved, base, databases, name=''):
+            config = normalize_shelly(saved)
+            if config is None:
+                return None, databases
+            saved_path = resolve_path(config.pop('database', None), base)
+            path = saved_path if existing_file(saved_path) and config['pins'] else None
+            if path is None:
+                try:
+                    path = create_shelly_database(config, config_name=name)
+                except (OSError, ValueError) as error:
+                    messagebox.showerror(tr('Shelly The Pill'),
+                                         tr('Shelly-Datenbasis konnte nicht erstellt werden: %s') % error,
+                                         parent=self.root)
+                    return config, databases
+            if path:
+                config['database'] = path
+            if saved_path and saved_path != path:
+                databases = [entry for entry in databases if entry['path'] != saved_path]
+            if path and not any(entry['path'] == path for entry in databases):
+                databases.append({'path': path, 'channel': None})
+            return config, databases
+
         def _restore_ble_variables(self, saved, databases, name=''):
             """Variables of a configuration; their database is created again if it is missing or does not
             contain them under their names."""
@@ -2571,6 +2685,8 @@ if tk is not None:
             if not self.close_windows():  # a window asks about unsaved changes
                 return
             self.vector_io, databases = self._restore_vector_io(config.get('vector_io'), base, databases, config_name(path))
+            self._stop_shelly()
+            self.shelly, databases = self._restore_shelly(config.get('shelly'), base, databases, config_name(path))
             self.ble_values = {}
             self.ble_pending.clear()
             self.ble_variables, databases = self._restore_ble_variables(config.get('ble_variables'), databases,
@@ -2662,6 +2778,7 @@ if tk is not None:
                 return
             for run in self.plugin_runs:  # running plugins end with the analyser
                 run.stop()
+            self._stop_shelly()
             save_settings(self.settings, SETTINGS_PATH)
             self.root.after_cancel(self._poll_job)
             self.root.destroy()

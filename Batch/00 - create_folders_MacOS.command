@@ -11,6 +11,7 @@ for folder in \
     "Database/VectorIO" \
     "Database/BLE" \
     "Database/LogicAnalyzer" \
+    "Database/Shelly" \
     "Nodes/Demo" \
     "Panel/Demo" \
     "Plugins" \

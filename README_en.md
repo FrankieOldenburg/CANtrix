@@ -238,6 +238,14 @@ The computer timestamps incoming frames. Serial and Bluetooth delays affect timi
 
 **OK** generates a separate DBC for the enabled pins and loads it into the current configuration. The device, pin, and cycle settings are saved in the `.canconfig`. This dialog provides configuration and DBC definitions. Cyclic hardware sampling and output are outside its current scope.
 
+### Shelly The Pill
+
+**Settings > Shelly The Pill** adds a Shelly The Pill with the Analog 0–30 V add-on as an input of the live recording: the analog input (`voltmeter:200`, 0–30 V) and both digital inputs (`input:201`, `input:202`). The dialog has the IP address of the Pill, **Check device** (shows firmware and current values), **Set up Pill** (sets the mode `analog_in` with two digital inputs if the Pill is configured differently), the report threshold of the analog input (0.05–5 V; the Pill does not report smaller changes), and a check box with the environment variable name for each input.
+
+**OK** creates a DBC `Database/Shelly/Shelly-Pill-<configuration>.dbc` with the environment variables (digital ones with the values Low/High) and loads it into the configuration; the settings are saved in the `.canconfig`. While the live recording runs, CANtrix connects to the Pill over WebSocket (`ws://<IP>/rpc`), reads the current values and then receives every change. The values appear in the Trace Viewer as environment variables, in the graph, in linked panels, and for the triggers of the Logic Analyzer and the oscilloscope. The connection status is shown in the status overview (row "Shelly"); if the connection drops, CANtrix reconnects every 2 s.
+
+The time stamp of a change is the measurement time of the Pill (`ts`, clock via NTP), so the Wi-Fi delay (measured 20–130 ms) does not count. If the Pill's clock differs from the PC's by more than 2 s, the reception on the PC counts instead; the same applies to the first values after connecting. The Pill reports digital inputs immediately (even bouncing within 10–30 ms), the analog input at most once per second. A Pill with a password is not supported.
+
 ### TRACE32 variables
 
 In the live state the Trace Viewer can also read variables of a running Lauterbach TRACE32 debugger and show them in the trace table (checkbox "TRACE32" in the title row of the trace area, settings under "Settings > TRACE32").

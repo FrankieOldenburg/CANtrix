@@ -169,11 +169,12 @@ Traces/BMW/TestTrace2_analysis.html
 Traces/BMW/TestTrace2_box2box.html
 Traces/BMW/TestTrace2_remarks.json
 
-# Von CANtrix erzeugte Datenbasen (TRACE32-Watch, Vector I/O, BLE Monitor)
+# Von CANtrix erzeugte Datenbasen (TRACE32-Watch, Vector I/O, BLE Monitor, Logic Analyzer, Shelly)
 Database/TRACE32/
 Database/VectorIO/
 Database/BLE/
 Database/LogicAnalyzer/
+Database/Shelly/
 Traces/LogicAnalyzer/
 CLAUDE.md
 Database/BMW/MessageCatalogue_EESystem25_26KW33_CAN_FD_IPB_41_patch_20261002.arxml.arxml
