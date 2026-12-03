@@ -191,3 +191,5 @@ Logic Analyser/SBC Reset.sal
 Logic Analyser/Session 0.sal
 Logic Analyser/Session 1.sal
 Traces/BMW/TestTrace2_rules.json
+Database/Tesla/tesla_model3_party.dbc
+Database/VW/vw_mqb.dbc
