@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Panel Type="Vector.CANalyzer.Panels.PanelSerializer, Vector.CANalyzer.Panels.Serializer, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null">
+  <Object Type="Vector.CANalyzer.Panels.Runtime.Panel, Vector.CANalyzer.Panels.Common, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="Panel" Children="Controls" ControlName="Shelly The Pill">
+    <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxAnalog" Children="Controls" ControlName="Analogeingang 0..30 V (Shelly The Pill)">
+      <Object Type="Vector.CANalyzer.Panels.Design.MeterControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="MeterAIN" ControlName="MeterAIN">
+        <Property Name="Name">MeterAIN</Property>
+        <Property Name="Size">230, 230</Property>
+        <Property Name="Location">15, 25</Property>
+        <Property Name="ScaleMax">30</Property>
+        <Property Name="ScaleMin">0</Property>
+        <Property Name="MajorTickSpacing">5</Property>
+        <Property Name="MinorTickSpacing">1</Property>
+        <Property Name="DescriptionText">Spannung AIN [V]</Property>
+        <Property Name="SymbolConfiguration">5;16;Shelly;;;IO_Pill_AIN;1;;;-1;;;</Property>
+      </Object>
+      <Object Type="Vector.CANalyzer.Panels.Design.NumericUpDownControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="NumAIN" ControlName="NumAIN">
+        <Property Name="Name">NumAIN</Property>
+        <Property Name="Size">160, 22</Property>
+        <Property Name="Location">50, 265</Property>
+        <Property Name="ReadOnlyControl">True</Property>
+        <Property Name="DecimalPlaces">2</Property>
+        <Property Name="DisplayLabel">Left</Property>
+        <Property Name="DescriptionText">Wert [V]:</Property>
+        <Property Name="DescriptionSize">60, 22</Property>
+        <Property Name="SymbolConfiguration">5;16;Shelly;;;IO_Pill_AIN;1;;;-1;;;</Property>
+      </Object>
+      <Property Name="Name">GroupBoxAnalog</Property>
+      <Property Name="Size">260, 305</Property>
+      <Property Name="Location">15, 15</Property>
+      <Property Name="Text">Analogeingang 0..30 V (Shelly The Pill)</Property>
+      <Property Name="TabIndex">0</Property>
+    </Object>
+    <Object Type="Vector.CANalyzer.Panels.Design.GroupBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="GroupBoxDigital" Children="Controls" ControlName="Digitaleingänge">
+      <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="LabelDIN1" ControlName="LabelDIN1">
+        <Property Name="Name">LabelDIN1</Property>
+        <Property Name="Size">130, 20</Property>
+        <Property Name="Location">15, 39</Property>
+        <Property Name="Text">Digitaleingang 1:</Property>
+      </Object>
+      <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="LedDIN1" ControlName="LedDIN1">
+        <Property Name="Name">LedDIN1</Property>
+        <Property Name="Size">28, 28</Property>
+        <Property Name="Location">150, 35</Property>
+        <Property Name="SwitchValues">1;2;0;1</Property>
+        <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;DimGray&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;LimeGreen&lt;/Color&gt;</Property>
+        <Property Name="SymbolConfiguration">5;16;Shelly;;;IO_Pill_DIN1;1;;;-1;;;</Property>
+      </Object>
+      <Object Type="Vector.CANalyzer.Panels.Design.ComboBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="ComboDIN1" ControlName="ComboDIN1">
+        <Property Name="Name">ComboDIN1</Property>
+        <Property Name="Size">90, 22</Property>
+        <Property Name="Location">190, 38</Property>
+        <Property Name="ReadOnlyControl">True</Property>
+        <Property Name="DisplayLabel">Hide</Property>
+        <Property Name="SymbolConfiguration">5;16;Shelly;;;IO_Pill_DIN1;1;;;-1;;;</Property>
+      </Object>
+      <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="LabelDIN2" ControlName="LabelDIN2">
+        <Property Name="Name">LabelDIN2</Property>
+        <Property Name="Size">130, 20</Property>
+        <Property Name="Location">15, 99</Property>
+        <Property Name="Text">Digitaleingang 2:</Property>
+      </Object>
+      <Object Type="Vector.CANalyzer.Panels.Design.LEDControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="LedDIN2" ControlName="LedDIN2">
+        <Property Name="Name">LedDIN2</Property>
+        <Property Name="Size">28, 28</Property>
+        <Property Name="Location">150, 95</Property>
+        <Property Name="SwitchValues">1;2;0;1</Property>
+        <Property Name="SwitchValuesVTXml">&lt;Version&gt;2&lt;/Version&gt;&lt;Count&gt;2&lt;/Count&gt;&lt;RxValue&gt;0&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;0&lt;/TxValue&gt;&lt;Color&gt;DimGray&lt;/Color&gt;&lt;RxValue&gt;1&lt;/RxValue&gt;&lt;LowerUpper&gt;Lower&lt;/LowerUpper&gt;&lt;TxValue&gt;1&lt;/TxValue&gt;&lt;Color&gt;LimeGreen&lt;/Color&gt;</Property>
+        <Property Name="SymbolConfiguration">5;16;Shelly;;;IO_Pill_DIN2;1;;;-1;;;</Property>
+      </Object>
+      <Object Type="Vector.CANalyzer.Panels.Design.ComboBoxControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="ComboDIN2" ControlName="ComboDIN2">
+        <Property Name="Name">ComboDIN2</Property>
+        <Property Name="Size">90, 22</Property>
+        <Property Name="Location">190, 98</Property>
+        <Property Name="ReadOnlyControl">True</Property>
+        <Property Name="DisplayLabel">Hide</Property>
+        <Property Name="SymbolConfiguration">5;16;Shelly;;;IO_Pill_DIN2;1;;;-1;;;</Property>
+      </Object>
+      <Object Type="Vector.CANalyzer.Panels.Design.StaticTextControl, Vector.CANalyzer.Panels.CommonControls, Version=10.0.0.0, Culture=neutral, PublicKeyToken=null" Name="LabelLegend" ControlName="LabelLegend">
+        <Property Name="Name">LabelLegend</Property>
+        <Property Name="Size">265, 20</Property>
+        <Property Name="Location">15, 150</Property>
+        <Property Name="Text">Grau = Low, Grün = High</Property>
+      </Object>
+      <Property Name="Name">GroupBoxDigital</Property>
+      <Property Name="Size">300, 190</Property>
+      <Property Name="Location">290, 15</Property>
+      <Property Name="Text">Digitaleingänge</Property>
+      <Property Name="TabIndex">1</Property>
+    </Object>
+    <Property Name="Name">Panel</Property>
+    <Property Name="Size">605, 335</Property>
+    <Property Name="BackColor">WhiteSmoke</Property>
+  </Object>
+</Panel>
