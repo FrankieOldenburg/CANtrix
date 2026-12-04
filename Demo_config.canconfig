@@ -370,5 +370,13 @@
       }
     }
   },
-  "plugins": []
+  "plugins": [
+    {
+      "name": "OBD Fehlerspeicher",
+      "script": "OBD_DTC.py",
+      "arguments": "",
+      "mode": "none",
+      "pass_trace": false
+    }
+  ]
 }

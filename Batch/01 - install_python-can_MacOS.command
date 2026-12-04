@@ -8,6 +8,7 @@
 #   python-can-usbtingo     python-can plugin for the USBtingo adapter (recording, Logic Analyzer)
 #   lauterbach-trace32-rcl  remote API of Lauterbach TRACE32 (reading variables in the Trace Viewer)
 #   pyserial                serial port access: sigrok-pico (Logic Analyzer), OBDLink / ELM327 adapters
+#   obd                     python-OBD: reading OBD-II trouble codes (plugin OBD_DTC.py)
 #   bleak                   Bluetooth Low Energy library (BLE Monitor)
 #   pyvisa, pyvisa-py       VISA access to oscilloscopes over LAN/USB (Oszilloskop window)
 #   Pillow                  smooth scaling of the oscilloscope screen image (optional)
@@ -60,6 +61,13 @@ echo
 echo "Installing pyserial (OBDLink / ELM327 adapters) ..."
 if ! python3 -m pip install --user --upgrade pyserial; then
     echo "Note: pyserial could not be installed. Only needed for OBDLink / ELM327."
+fi
+echo
+
+# obd (python-OBD): OBD-II trouble codes over ELM327 adapters (plugin OBD_DTC.py).
+echo "Installing obd (python-OBD, plugin OBD_DTC.py) ..."
+if ! python3 -m pip install --user --upgrade obd; then
+    echo "Note: obd could not be installed. Only needed for the plugin OBD_DTC.py."
 fi
 echo
 

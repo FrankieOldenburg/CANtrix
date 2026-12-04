@@ -573,3 +573,15 @@ Das Skript wird einmal gestartet und liest von der Standardeingabe je Botschaft 
 - Ausgabezeilen dürfen mit ANSI-Codes eingefärbt werden, z. B. `ESC[31m` (rot) bis `ESC[0m`.
 
 Das Skript muss dafür den Live-Modus unterstützen: `--live` auswerten, `sys.stdin` zeilenweise lesen und die Ausgabe sofort schreiben.
+
+### OBD Fehlerspeicher
+
+`Plugins/OBD_DTC.py` liest über OBD-II den Fehlerspeicher eines Fahrzeugs beliebiger Marke aus. Gebraucht werden das Paket `python-OBD` (`pip3 install --user obd`, installieren auch die Skripte unter `Batch/01`) und ein ELM327-kompatibler Adapter (z. B. OBDLink MX+, ELM327 über USB oder Bluetooth) an der OBD-Buchse bei eingeschalteter Zündung. Einrichten unter "Plugins > Plugins konfigurieren…" mit Skript `OBD_DTC.py` und Modus **Ohne Trace**. Das Plugin öffnet ein eigenes Fenster.
+
+- **Verbinden:** Port und Baudrate stehen anfangs auf "Automatisch", das Protokoll auch. Mit **Demo** zeigt das Fenster Beispieldaten ohne Adapter.
+- **Fehlercodes:** gespeicherte (Mode 03), ausstehende (Mode 07) und permanente (Mode 0A) Codes, je Steuergerät, das antwortet (Motor, Getriebe, …). Die Beschreibung generischer Codes (P0xxx, P2xxx, U0xxx, …) kommt aus python-OBD und ist englisch, dazu zeigt das Fenster den Bereich nach dem Aufbau des Codes. Herstellerspezifische Codes (P1xxx, B1xxx, C1xxx, U1xxx, …) haben keine allgemeine Beschreibung.
+- **Fahrzeug und Status:** VIN mit Hersteller und Modelljahr, Kalibrierungs-IDs, Kontrollleuchte (MIL), Strecke und Zeit mit MIL bzw. seit dem Löschen, Readiness der Abgasüberwachungen und der Freeze Frame (Betriebswerte beim Speichern des Codes).
+- **Fehler löschen…** (Mode 04) löscht nach einer Rückfrage gespeicherte und ausstehende Codes, den Freeze Frame und die Readiness. Permanente Codes bleiben.
+- **Bericht speichern…** schreibt alles als Textdatei.
+
+Über OBD-II erreichbar sind nur die abgasrelevanten Steuergeräte. Airbag, Komfort- oder Karosseriesteuergeräte brauchen die Diagnose des Herstellers. Das Plugin wurde mit einem ELM327-Emulator und im Demo-Modus geprüft, noch nicht an einem Fahrzeug.

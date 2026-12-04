@@ -7,6 +7,7 @@ rem   python-can              CAN interface library: live recording and sending 
 rem   python-can-usbtingo     python-can plugin for the USBtingo adapter (recording, Logic Analyzer)
 rem   lauterbach-trace32-rcl  remote API of Lauterbach TRACE32 (reading variables in the Trace Viewer)
 rem   pyserial                serial port access: sigrok-pico (Logic Analyzer), OBDLink / ELM327 adapters
+rem   obd                     python-OBD: reading OBD-II trouble codes (plugin OBD_DTC.py)
 rem   bleak                   Bluetooth Low Energy library (BLE Monitor)
 rem   pyvisa, pyvisa-py       VISA access to oscilloscopes over LAN/USB (Oszilloskop window)
 rem   Pillow                  smooth scaling of the oscilloscope screen image (optional)
@@ -68,6 +69,14 @@ echo Installing pyserial ^(OBDLink / ELM327 adapters^) ...
 %PYTHON% -m pip install --user --upgrade pyserial
 if errorlevel 1 (
     echo Note: pyserial could not be installed. Only needed for OBDLink / ELM327.
+)
+echo.
+
+rem obd (python-OBD): OBD-II trouble codes over ELM327 adapters (plugin OBD_DTC.py).
+echo Installing obd ^(python-OBD, plugin OBD_DTC.py^) ...
+%PYTHON% -m pip install --user --upgrade obd
+if errorlevel 1 (
+    echo Note: obd could not be installed. Only needed for the plugin OBD_DTC.py.
 )
 echo.
 

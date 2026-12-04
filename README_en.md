@@ -571,3 +571,15 @@ The script is started once and reads one ASC line per message from standard inpu
 - Output lines may be coloured with ANSI codes, e.g. `ESC[31m` (red) up to `ESC[0m`.
 
 The script has to support live mode: evaluate `--live`, read `sys.stdin` line by line and write its output right away.
+
+### OBD trouble codes
+
+`Plugins/OBD_DTC.py` reads the fault memory of a vehicle of any make over OBD-II. It needs the package `python-OBD` (`pip3 install --user obd`, also installed by the scripts under `Batch/01`) and an ELM327-compatible adapter (e.g. OBDLink MX+, ELM327 over USB or Bluetooth) on the OBD socket with the ignition on. Set it up under "Plugins > Configure plugins…" with script `OBD_DTC.py` and mode **Without trace**. The plugin opens its own window.
+
+- **Connect:** port and baud rate start as "Automatisch" (automatic), so does the protocol. **Demo** shows sample data without an adapter.
+- **Trouble codes:** stored (mode 03), pending (mode 07) and permanent (mode 0A) codes, for each control unit that answers (engine, transmission, …). The description of generic codes (P0xxx, P2xxx, U0xxx, …) comes from python-OBD; the window also shows the area according to the structure of the code. Manufacturer-specific codes (P1xxx, B1xxx, C1xxx, U1xxx, …) have no general description.
+- **Vehicle and status:** VIN with make and model year, calibration IDs, malfunction indicator lamp (MIL), distance and time with MIL or since clearing, readiness of the emission monitors and the freeze frame (operating values when the code was stored).
+- **Fehler löschen…** (clear codes, mode 04) clears stored and pending codes, the freeze frame and the readiness after a confirmation. Permanent codes stay.
+- **Bericht speichern…** (save report) writes everything to a text file.
+
+Only the emission-related control units can be reached over OBD-II. Airbag, comfort or body control units need the manufacturer's diagnostics. The plugin window is in German. It was tested with an ELM327 emulator and in demo mode, not yet on a vehicle.
