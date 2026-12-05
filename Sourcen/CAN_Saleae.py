@@ -753,6 +753,35 @@ def _text(error):
     return str(error).strip() or error.__class__.__name__
 
 
+def test_device():
+    """Checks the connection to Logic 2 and lists the devices it reports. Returns (ok, text)."""
+    automation = _automation()
+    try:
+        manager = automation.Manager.connect(port=AUTOMATION_PORT, connect_timeout_seconds=5.0)
+    except Exception as error:
+        raise RuntimeError(tr('Keine Verbindung zu Logic 2 (%s). Logic 2 starten und unter "Preferences" die '
+                              'Automation einschalten (Port %d).') % (_text(error), AUTOMATION_PORT))
+    try:
+        types = automation.DeviceType
+        usable = (types.LOGIC_8, types.LOGIC_PRO_8, types.LOGIC_PRO_16)
+        names = {types.LOGIC_8: 'Logic 8', types.LOGIC_PRO_8: 'Logic Pro 8', types.LOGIC_PRO_16: 'Logic Pro 16'}
+        devices = [device for device in manager.get_devices() if device.device_type in usable]
+        lines = ['%s (%s)' % (names[device.device_type], device.device_id) for device in devices]
+        if devices:
+            return True, tr('Logic 2 erreichbar (Port %d).\nGefunden:\n%s') % (AUTOMATION_PORT, '\n'.join(lines))
+        simulated = [device for device in manager.get_devices(include_simulation_devices=True)
+                     if device.device_type in usable]
+        if simulated:
+            return True, tr('Logic 2 erreichbar (Port %d), aber kein Saleae-Gerät angeschlossen: aufgezeichnet wird '
+                            'mit der Simulation von Logic 2.') % AUTOMATION_PORT
+        return False, tr('Logic 2 meldet kein Logic 8, Logic Pro 8 oder Logic Pro 16.')
+    finally:
+        try:
+            manager.close()
+        except Exception:
+            pass
+
+
 class SaleaeRecording(object):
     """One recording with Logic 2: the constructor starts it (manual capture), stop() ends it, exports the raw data
     and writes the Sigrok file."""

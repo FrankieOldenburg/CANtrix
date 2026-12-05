@@ -34,10 +34,11 @@ from CAN_LogicExport import export as export_environment, is_valid_name, parse_s
 from CAN_Language import language, set_text, tr
 from CAN_LogicRange import BINS as RANGE_BINS, choose_range
 from CAN_LogicTrigger import Trigger, TriggerDialog
-from CAN_SigrokPico import ANALOG, DIGITAL, PicoRecording, analog_limit, list_ports, write_sigrok
+from CAN_SigrokPico import ANALOG, DIGITAL, PicoRecording, analog_limit, list_ports, write_sigrok, \
+    test_device as test_pico
 from CAN_Saleae import ANALOG as SALEAE_ANALOG, AUTO_RATE as SALEAE_AUTO_RATE, DIGITAL as SALEAE_DIGITAL, \
     DIGITAL_RATES as SALEAE_RATES, THRESHOLDS, SaleaeRecording, activity, finish, is_export, load_channels, \
-    range_info
+    range_info, test_device as test_saleae
 
 BITRATES = [10000, 20000, 50000, 100000, 125000, 250000, 500000, 800000, 1000000]
 DATA_BITRATES = [1000000, 2000000, 4000000, 5000000, 8000000]
@@ -543,6 +544,7 @@ if tk is not None:
             self.view_start, self.spp = 0.0, 1.0
             self.recording = None  # dict while recording: bus, owned, folder, path, started
             self.busy = False
+            self.testing = False  # a connection test runs
             self.temp_folder = None
             self.queue = queue.Queue()
             self.job = 0
@@ -650,6 +652,8 @@ if tk is not None:
                                            width=12)
             self.device_box.pack(side=tk.LEFT, padx=(4, 12))
             self.device_box.bind('<<ComboboxSelected>>', lambda event: self._device_changed())
+            self.test_button = ttk.Button(source, text=tr('Verbindung testen'), command=self.test_connection)
+            self.test_button.pack(side=tk.RIGHT)
             self.pico_row = ttk.Frame(source)  # only for the general devices (sigrok-pico, Saleae Logic)
             self.port_row = ttk.Frame(self.pico_row)  # only for the sigrok-pico
             ttk.Label(self.port_row, text=tr('Anschluss:')).pack(side=tk.LEFT)
@@ -915,6 +919,7 @@ if tk is not None:
             self.input_box.configure(state='readonly' if idle else 'disabled')
             self.channel_button.state(['!disabled' if idle else 'disabled'])
             self.threshold_box.configure(state='readonly' if idle else 'disabled')
+            self.test_button.state(['!disabled' if idle and not self.testing else 'disabled'])
             if not idle:
                 self._close_channels()
 
@@ -1145,6 +1150,9 @@ if tk is not None:
                 if kind == 'record_started':
                     self._recording_started(payload)
                     continue
+                if kind == 'tested':
+                    self._tested(*payload)
+                    continue
                 if kind == 'record_error':
                     self.busy = False
                     self._update_buttons()
@@ -1213,7 +1221,7 @@ if tk is not None:
                     self._update_buttons()
                     set_text(self.status, '%s', payload)
                     messagebox.showerror('Logic Analyzer', payload, parent=self.root)
-            if self.busy or self.recording is not None:
+            if self.busy or self.testing or self.recording is not None:
                 self.poll_job = self.root.after(60, self._poll_now)
 
         def _capture_status(self):
@@ -1237,6 +1245,65 @@ if tk is not None:
                 self.view_start = max(0.0, start - span * 0.04)
             self._fresh = False
 
+        # ------------------------------------------------------------ connection test
+
+        def _usbtingo_connection(self, nominal, data):
+            """Connection settings for opening the USBtingo (from the recorder settings and the fields)."""
+            connection = dict(self.connection)
+            connection.update({'interface': 'usbtingo', 'channel': 0, 'bitrate': nominal, 'fd': bool(data),
+                               'data_bitrate': data or nominal})
+            if not isinstance(connection.get('serial'), str):
+                connection['serial'] = None  # a Vector serial number does not identify the USBtingo
+            return connection
+
+        def test_connection(self):
+            """Checks in the background whether the chosen device answers; the result comes as a message."""
+            if self.testing or self.recording is not None or self.busy:
+                return
+            device = self.device.get()
+            if device == 'USBtingo':
+                try:
+                    nominal, data = self.rates()
+                except ValueError:
+                    messagebox.showerror(tr('Eingabefehler'), tr('Bitrate, Datenrate und Abtastrate müssen positive '
+                                                                 'ganze Zahlen sein.'), parent=self.root)
+                    return
+                connection = self._usbtingo_connection(nominal, data)
+                bus = self.get_bus() if self.get_bus is not None else None
+            port = self.port.get().strip()
+            port = None if port.lower() in ('', 'auto') else port
+
+            def work():
+                try:
+                    if device == 'sigrok-pico':
+                        result = True, test_pico(port)
+                    elif device == 'Saleae Logic':
+                        result = test_saleae()
+                    else:
+                        try:
+                            from CAN_TraceRecorder import test_connection
+                        except ImportError as error:
+                            raise RuntimeError(tr('Der Trace Recorder benötigt python-can (%s).') % error)
+                        result = test_connection(connection, bus)
+                except Exception as error:
+                    result = False, str(error) or error.__class__.__name__
+                self.queue.put(('tested', 0, (device,) + tuple(result)))
+            self.testing = True
+            self._update_buttons()
+            set_text(self.status, 'Verbindung zu %s wird geprüft …', device)
+            threading.Thread(target=work, daemon=True).start()
+            self._poll()
+
+        def _tested(self, device, ok, text):
+            self.testing = False
+            self._update_buttons()
+            if ok:
+                set_text(self.status, '%s: Verbindung in Ordnung', device)
+                messagebox.showinfo('Logic Analyzer', text, parent=self.root)
+            else:
+                set_text(self.status, '%s: Verbindung fehlgeschlagen', device)
+                messagebox.showerror('Logic Analyzer', text, parent=self.root)
+
         # ------------------------------------------------------------ recording
 
         def start_recording(self):
@@ -1255,11 +1322,7 @@ if tk is not None:
                 self._start_general(sampling)
                 return
             bus = self.get_bus() if self.get_bus is not None else None
-            connection = dict(self.connection)
-            connection.update({'interface': 'usbtingo', 'channel': 0, 'bitrate': nominal, 'fd': bool(data),
-                               'data_bitrate': data or nominal})
-            if not isinstance(connection.get('serial'), str):
-                connection['serial'] = None  # a Vector serial number does not identify the USBtingo
+            connection = self._usbtingo_connection(nominal, data)
             self.busy = True
             self._update_buttons()
             set_text(self.status, 'Aufzeichnung wird gestartet …')

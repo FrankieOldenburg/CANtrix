@@ -327,7 +327,7 @@ Messages are sent over the connection of the recording: choose the data source "
 
 "View > Logic Analyzer" opens a window laid out like PulseView: the time axis on top, below it one row per channel.
 
-Recording uses a USBtingo, a sigrok-pico or a Saleae Logic (field "Device"). The recording is stored as a Sigrok file (`.sr`).
+Recording uses a USBtingo, a sigrok-pico or a Saleae Logic (field "Device"). The recording is stored as a Sigrok file (`.sr`). "Test connection" checks whether the chosen device can be reached: for the USBtingo as under "Settings > CAN Trace Recorder" (find and open the device), for the sigrok-pico the port and the identification of the firmware (with the number of channels), for the Saleae Logic the connection to Logic 2 and the devices it reports.
 
 | Device | Channels | Needs |
 |---|---|---|

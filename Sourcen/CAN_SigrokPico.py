@@ -127,6 +127,16 @@ def open_port(name=None):
     raise RuntimeError('%s: %s' % (names[-1], error))
 
 
+def test_device(name=None):
+    """Checks the connection: opens the port (without a name the first Pico that answers), asks for the identity
+    and closes it again. Returns the text for the user; RuntimeError if no sigrok-pico answers."""
+    port, (analog, digital) = open_port(name)
+    try:
+        return tr('sigrok-pico an %s: %d digitale und %d analoge Kanäle.') % (port.port, digital, analog)
+    finally:
+        port.close()
+
+
 def configure(port, identity, digital, analog, rate):
     """Enable the channels (numbers from 0) and set the sample rate. The firmware needs contiguous digital
     channels, so all of them up to the highest one wanted are enabled."""

@@ -329,7 +329,7 @@ Gesendet wird über die Verbindung der Aufzeichnung: Datenquelle "Live" wählen 
 
 "Ansicht > Logic Analyzer" öffnet ein Fenster, das wie PulseView aufgebaut ist: oben die Zeitachse, darunter je Kanal eine Zeile.
 
-Aufgezeichnet wird wahlweise mit einem USBtingo, einem sigrok-pico oder einem Saleae Logic (Auswahlfeld "Gerät"). Die Aufzeichnung wird als Sigrok-Datei (`.sr`) abgelegt.
+Aufgezeichnet wird wahlweise mit einem USBtingo, einem sigrok-pico oder einem Saleae Logic (Auswahlfeld "Gerät"). Die Aufzeichnung wird als Sigrok-Datei (`.sr`) abgelegt. "Verbindung testen" prüft, ob das gewählte Gerät erreichbar ist: beim USBtingo wie unter "Einstellungen > CAN Trace Recorder" (Gerät suchen und öffnen), beim sigrok-pico Anschluss und Kennung der Firmware (mit Zahl der Kanäle), beim Saleae Logic die Verbindung zu Logic 2 und die dort gemeldeten Geräte.
 
 | Gerät | Kanäle | Benötigt |
 |---|---|---|
