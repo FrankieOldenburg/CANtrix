@@ -900,6 +900,15 @@ if tk is not None:
                                  ('zoom_in', self.capture is not None), ('zoom_out', self.capture is not None),
                                  ('fit', self.capture is not None), ('cursor', self.capture is not None)):
                 self.buttons[key].state(['!disabled' if enabled else 'disabled'])
+                if self.busy:
+                    reason = 'Bitte warten, es wird noch gearbeitet'
+                elif recording and key != 'stop' and key in ('open', 'save', 'export', 'record', 'trigger'):
+                    reason = 'Nicht während der Aufzeichnung'
+                elif key == 'stop':
+                    reason = 'Keine Aufzeichnung aktiv'
+                else:
+                    reason = 'Noch keine Aufzeichnung geladen'
+                self.buttons[key].reason = lambda reason=reason: tr(reason)
             self.device_box.configure(state='readonly' if idle else 'disabled')
             self.port_box.configure(state='normal' if idle else 'disabled')
             self.input_box.configure(state='readonly' if idle else 'disabled')

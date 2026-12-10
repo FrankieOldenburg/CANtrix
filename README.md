@@ -81,7 +81,9 @@ Die Menüs:
 - **Werkzeuge:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) und Oszilloskop (Cmd/Ctrl+8).
 - **Messung:** Start und Stop (wie der Umschalter in der Kopfleiste), die Datenquelle Trace oder Live und "CAN-Kanal auswählen…".
 - **Einstellungen:** zuerst die Quellen der Live-Aufzeichnung (CAN-Interface, Vector I/O, Shelly The Pill, TRACE32), danach die Darstellung (Dark Mode, Sprache, Panel Größe immer optimal, Trixie anzeigen).
-- **Plugins** und **Info**.
+- **Plugins** und **Info** ("Befehl suchen…", Hilfe, Update, Über CANtrix).
+
+**Befehl suchen (Cmd/Ctrl+K):** In jedem Fenster öffnet Cmd/Ctrl+K ein Suchfenster mit allen Menübefehlen, auch den Fenstern, Werkzeugen, Plugins, Einstellungen und zuletzt verwendeten Konfigurationen. Beim Tippen bleiben nur die passenden Befehle stehen (z. B. „kanal“, „dark“, „logic“), daneben steht das Menü, in dem der Befehl liegt, und sein Tastenkürzel; eingeschaltete Einstellungen tragen ein Häkchen. Pfeiltasten wählen, Enter führt aus, Esc schließt. Zurzeit nicht ausführbare Befehle (z. B. Stop ohne Aufzeichnung) sind grau.
 
 Die Symbole unter "CANtrix" in der Kopfleiste:
 
@@ -93,6 +95,12 @@ Die Symbole unter "CANtrix" in der Kopfleiste:
 - Rechts stehen Zeitschieber, Zeit, Tempo und der Haken "Cursor des Trace Viewers folgen". Sie gelten nur für den Zustand Trace und sind bei Live ausgeblendet.
 
 ![Hauptfenster mit Status & Zusammenfassung](Screenshots/de/main.png)
+
+Die Statusübersicht lässt sich anklicken: Fährt die Maus über eine Zeile, wird sie hinterlegt und rechts steht, was ein Klick öffnet. Konfiguration → Fenster "Konfiguration", Plugins → Seite "Plugins", Datenbasis → "Datenbasen…", Trace → "CAN-Traces…", Panel → Seite "Panels", CAN-Kanal → "CAN-Kanal auswählen…", Verbindung → "CAN-Interface…", Shelly → "Shelly The Pill…".
+
+Solange weder eine Konfiguration noch Datenbasen, Traces oder Panels geladen sind, stehen unter der Übersicht die **Ersten Schritte**: "Datenbasis hinzufügen" und "Trace öffnen" öffnen das Fenster "Konfiguration" gleich mit der Dateiauswahl, "Demo-Konfiguration laden" lädt `Demo_config.canconfig` aus dem Programmordner (nur wenn sie vorhanden ist).
+
+Ist ein Symbol-Button grau, nennt sein Tooltip in einer zweiten Zeile den Grund, z. B. "Kein Trace zum Abspielen geladen" beim Start-Symbol oder "Nur im Zustand Live" beim Papierkorb des Trace Viewers.
 
 ### Datenbasen
 

@@ -820,7 +820,8 @@ class Theme(object):
         draw(canvas, color) draws the icon in a size x size area; it is redrawn for hover and click.
         The virtual event <<IconRefresh>> redraws it, e.g. when draw shows a state that has changed.
         active(): optional function; while it returns True the button is highlighted (like a selected toggle).
-        canvas.state(['disabled'] / ['!disabled']) switches the button off and on."""
+        canvas.state(['disabled'] / ['!disabled']) switches the button off and on. canvas.reason (text or function)
+        says why it is off: the tooltip of a disabled button shows it in a second line."""
         canvas = tk.Canvas(parent, width=size, height=size, background=C.SURFACE, highlightthickness=0,
                            cursor='hand2')
         rounded_rect(canvas, 1, 1, size - 1, size - 1, 7, fill=C.SURFACE, outline=C.LINE_STRONG, tags=('bg',))
@@ -877,7 +878,16 @@ class Theme(object):
         canvas.bind('<Leave>', leave)
         canvas.bind('<ButtonPress-1>', press)
         canvas.bind('<ButtonRelease-1>', release)
-        self.bind_tooltip(canvas, tooltip)
+        canvas.reason = None
+
+        def tip():
+            text = tooltip() if callable(tooltip) else tooltip
+            reason = canvas.reason() if callable(canvas.reason) else canvas.reason
+            if state['disabled'] and reason:
+                return '%s\n%s' % (text, reason) if text else reason
+            return text
+
+        self.bind_tooltip(canvas, tip)
         canvas.bind('<<IconRefresh>>', lambda _event: paint())
 
         def set_state(flags):

@@ -81,7 +81,9 @@ The menus:
 - **Tools:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) and Oscilloscope (Cmd/Ctrl+8).
 - **Measurement:** Start and Stop (like the toggle in the header), the data source Trace or Live, and "Select CAN channel…".
 - **Settings:** first the sources of the live recording (CAN interface, Vector I/O, Shelly The Pill, TRACE32), then the appearance (Dark Mode, Language, Always fit panel size, Show Trixie).
-- **Plugins** and **Info**.
+- **Plugins** and **Info** ("Find command…", help, update, about CANtrix).
+
+**Find command (Cmd/Ctrl+K):** in every window Cmd/Ctrl+K opens a search window with all menu commands, including the windows, tools, plugins, settings and recently used configurations. Typing keeps only the matching commands (e.g. "channel", "dark", "logic"); next to each command are the menu it belongs to and its shortcut; settings that are switched on carry a check mark. Arrow keys select, Enter runs, Esc closes. Commands that cannot be run at the moment (e.g. Stop without a recording) are grey.
 
 The icons below "CANtrix" in the header:
 
@@ -93,6 +95,12 @@ The icons below "CANtrix" in the header:
 - On the right are the time slider, time, speed and the checkbox "Follow the Trace Viewer cursor". They only apply to the state Trace and are hidden in Live.
 
 ![Main window with status & summary](Screenshots/en/main.png)
+
+The status overview can be clicked: when the mouse is over a row it is highlighted and the right side says what a click opens. Configuration → window "Configuration", plugins → page "Plugins", database → "Databases…", trace → "CAN traces…", panel → page "Panels", CAN channel → "Select CAN channel…", connection → "CAN interface…", Shelly → "Shelly The Pill…".
+
+As long as neither a configuration nor databases, traces or panels are loaded, the **First steps** follow below the overview: "Add database" and "Open trace" open the window "Configuration" right with the file selection, "Load demo configuration" loads `Demo_config.canconfig` from the program folder (only if it exists).
+
+If an icon button is grey, its tooltip names the reason in a second line, e.g. "No trace loaded to play" for the start icon or "Only in the state Live" for the waste bin of the Trace Viewer.
 
 ### Databases
 

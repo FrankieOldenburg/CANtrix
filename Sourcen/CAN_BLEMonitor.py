@@ -450,9 +450,12 @@ if tk is not None:
 
         def _update_buttons(self):
             scanning = self.scanner is not None
+            reasons = {'start': 'Der Scan läuft bereits', 'stop': 'Kein Scan aktiv', 'clear': 'Noch keine Pakete',
+                       'save': 'Noch keine Pakete'}
             for key, enabled in (('start', not scanning), ('stop', scanning), ('clear', bool(self.packets)),
                                  ('save', bool(self.packets))):
                 self.buttons[key].state(['!disabled' if enabled else 'disabled'])
+                self.buttons[key].reason = lambda key=key: tr(reasons[key])
 
         # ------------------------------------------------------------ scanning
 

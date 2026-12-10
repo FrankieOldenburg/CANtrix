@@ -1376,8 +1376,17 @@ if tk is not None:
                       'new_message': target is not None, 'new_variable': target is not None,
                       'edit': selection, 'duplicate': selection, 'delete': selection,
                       'new_signal': selection and kind in ('message', 'signal')}
+            no_dbc = 'Only DBC files can be edited' if self.parts else 'No database loaded'
+            reasons = {'save': 'No unsaved changes', 'save_copy': 'No database loaded', 'undo': 'Nothing to undo',
+                       'redo': 'Nothing to redo', 'new_message': no_dbc, 'new_variable': no_dbc,
+                       'edit': 'Select a message, signal or variable of a DBC file',
+                       'duplicate': 'Select a message, signal or variable of a DBC file',
+                       'delete': 'Select a message, signal or variable of a DBC file',
+                       'new_signal': 'Select a message of a DBC file'}
             for key, enabled in states.items():
                 self.edit_buttons[key].state(['!disabled'] if enabled else ['disabled'])
+                if key in reasons:
+                    self.edit_buttons[key].reason = lambda text=reasons[key]: etr(text)
             if dirty:
                 text = etr('Unsaved changes: %s') % ', '.join(dirty)
             elif any(item['editable'] for item in self.parts):

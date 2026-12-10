@@ -30,7 +30,7 @@ except ImportError:
     tk = None
 
 from CAN_Common import (ask_save_path, attach_dialog, C, FloatingPane, MessageIndex, Theme, apply_appearance, draw_new_icon, draw_open_icon, draw_save_icon,
-                        icon_hue, icon_line, icon_page, initial_geometry, is_dark_mode, load_settings, parse_dbc_environment, program_dir, relative_path, resolve_path, resource_dir, save_settings, set_dark_mode, window_geometry)
+                        icon_hue, icon_line, icon_page, initial_geometry, rounded_rect, is_dark_mode, load_settings, parse_dbc_environment, program_dir, relative_path, resolve_path, resource_dir, save_settings, set_dark_mode, window_geometry)
 from CAN_Generator import normalize_entries
 from CAN_Info import (VERSION, AboutWindow, InfoWindow, can_self_update, check_update, download_source,
                       install_update, open_file, remove_old_updates, restart_program)
@@ -50,6 +50,7 @@ from CAN_DbcEditor import copy_generated_dbc, generated_category
 from CAN_TraceWriters import write_trace
 from CAN_Trixie import Trixie
 from CAN_Databases import config_databases, database_summary, load_databases, normalize_databases
+from CAN_CommandPalette import CommandPalette
 from CAN_ConfigWindow import ConfigWindow
 from CAN_Debugger import variable_names as debugger_variable_names
 
@@ -58,6 +59,7 @@ CONFIG_FORMAT = 'CANtrix'
 CONFIG_FORMATS = (CONFIG_FORMAT, 'CAN Analyzer', 'CAN Analyser')  # accept existing configurations
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = program_dir()  # Projektordner (die Skripte liegen in Sourcen/), in der exe der Ordner daneben
+DEMO_CONFIG = os.path.join(ROOT, 'Demo_config.canconfig')  # first step "Demo-Konfiguration laden"
 TIME_SLIDER_LENGTH = 450# time bar of the Panel Viewer in the toolbar (pixels)
 MAIN_SIZE = (1260, 750)  # default size of the main window ("Status & Zusammenfassung")
 RECENT_LIMIT = 5  # zuletzt verwendete Konfigurationen im Menü Datei
@@ -308,6 +310,7 @@ if tk is not None:
             self.ble_pending = collections.deque(maxlen=10000)  # values while no Trace Viewer is open
             self.database = None
             self._database_cache = {}  # path -> ((mtime, size), database): unchanged files are not read again
+            self.palette = None  # open command search (CAN_CommandPalette.py)
             self.config_window = None  # open ConfigWindow (CAN_ConfigWindow.py): databases, traces, panels, …
             # Content of the configuration when it was last loaded or saved (_config_content); None while a
             # configuration is being loaded. A difference is shown with * in the title (config_changed).
@@ -531,6 +534,9 @@ if tk is not None:
             menubar.add_cascade(label='Plugins', menu=self.plugin_menu)
 
             info_menu = tk.Menu(menubar, tearoff=False)
+            info_menu.add_command(label=tr('Befehl suchen…'), accelerator=label + '+K',
+                                  command=self.show_command_palette)
+            info_menu.add_separator()
             info_menu.add_command(label=tr('Hilfe'), command=self.show_info)
             info_menu.add_command(label=tr('Auf Update prüfen'), command=self.check_for_update)
             info_menu.add_command(label=tr('Über CANtrix'), command=self.show_about)
@@ -538,7 +544,7 @@ if tk is not None:
 
             self.shortcuts = [('<%s-%s>' % (mod, key), command) for key, command in (
                 ('n', self.new_config), ('d', self.configure_databases), ('o', self.configure_traces), ('p', self.open_panel),
-                ('l', self.load_config_dialog), ('s', self.save_config))] + [
+                ('l', self.load_config_dialog), ('s', self.save_config), ('k', self.show_command_palette))] + [
                 ('<%s-Key-%s>' % (mod, key), command) for key, command in window_keys]
             self.attach_menu(self.root)
             self.update_recent_menu()
@@ -549,6 +555,28 @@ if tk is not None:
             window.configure(menu=self.menubar)
             for sequence, command in self.shortcuts:
                 window.bind(sequence, lambda event, command=command: command())
+
+        def show_command_palette(self):
+            """Menu 'Info > Befehl suchen…' (Cmd/Ctrl+K): search all menu commands, over the window in front."""
+            if self.palette is not None:
+                try:
+                    self.palette.window.lift()
+                    self.palette.entry.focus_force()
+                    return
+                except tk.TclError:
+                    self.palette = None
+            try:
+                focus = self.root.focus_get()
+            except (KeyError, tk.TclError):
+                focus = None
+            parent = focus.winfo_toplevel() if focus is not None else self.root
+            if parent.wm_state() == 'withdrawn':
+                parent = self.root
+            self.palette = CommandPalette(parent, self.menubar, skip=(tr('Befehl suchen…'),),
+                                          on_close=self._palette_closed)
+
+        def _palette_closed(self):
+            self.palette = None
 
         def show_main_window(self):
             if self.docked.get():
@@ -776,8 +804,26 @@ if tk is not None:
                 if isinstance(child, FloatingPane):
                     child.refit()
 
+        def _status_action(self, label):
+            """What a click on a group of the status overview opens: (text shown while hovering, command)."""
+            actions = {
+                tr('Konfiguration'): ('Konfiguration bearbeiten…', self.show_config),
+                'Plugins': ('Plugins konfigurieren…', self.configure_plugins),
+                'Plugin': ('Plugins konfigurieren…', self.configure_plugins),
+                tr('Datenbasis'): ('Datenbasen…', self.configure_databases),
+                'Trace': ('CAN-Traces…', self.configure_traces),
+                tr('Trace-Status'): ('CAN-Traces…', self.configure_traces),
+                tr('Trace-Ereignis'): ('CAN-Traces…', self.configure_traces),
+                'Panel': ('Panels', lambda: self.show_config('panels')),
+                tr('CAN-Kanal'): ('CAN-Kanal auswählen…', self.choose_channel),
+                tr('Verbindung'): ('CAN-Interface…', self.configure_recorder),
+                'Shelly': ('Shelly The Pill…', self.configure_shelly),
+            }
+            return actions.get(label)
+
         def _draw_status(self):
-            """Draw the rows of the summary."""
+            """Draw the rows of the summary. A click on a group (rows with the same label) opens what belongs to
+            it (_status_action); without a configuration the first steps follow (_draw_first_steps)."""
             canvas = self.status_canvas
             if canvas is None:
                 return
@@ -787,15 +833,102 @@ if tk is not None:
             value_x = 16 + 130  # like the former tab stop of the text
             y = 12
             previous = None
+            groups = []  # [label, first y, last y]
             for label, value, kind in self.status_rows:
                 # Further rows of the same group (e.g. plugins) are only indented, without a label.
                 if label != previous:
-                    canvas.create_text(16, y, anchor=tk.NW, text=label, fill=C.MUTED, font=theme.font_heading)
+                    groups.append([label, y, y])
+                    canvas.create_text(16, y, anchor=tk.NW, text=label, fill=C.MUTED, font=theme.font_heading,
+                                       tags=('group%d' % (len(groups) - 1),))
                 previous = label
                 color = getattr(C, STATUS_COLORS[kind]) if kind else C.INK
                 item = canvas.create_text(value_x, y, anchor=tk.NW, text=value, fill=color, font=theme.font_mono,
-                                          width=max(100, width - value_x - 16))
+                                          width=max(100, width - value_x - 16), tags=('group%d' % (len(groups) - 1),))
+                groups[-1][2] = canvas.bbox(item)[3]
                 y = canvas.bbox(item)[3] + 6
+            for number, (label, top, bottom) in enumerate(groups):
+                action = self._status_action(label)
+                if action is not None:
+                    self._bind_status_group(canvas, 'group%d' % number, top, bottom, width, action)
+            if self._first_steps_wanted():
+                self._draw_first_steps(canvas, y + 24, width)
+
+        def _bind_status_group(self, canvas, tag, top, bottom, width, action):
+            """Hover highlight (a row-wide rectangle behind the texts) and click for one group of the overview."""
+            text, command = action
+            back = canvas.create_rectangle(6, top - 3, max(7, width - 6), bottom + 3, fill=C.SURFACE, outline='',
+                                           tags=(tag,))
+            canvas.tag_lower(back)
+
+            def enter(_event):
+                canvas.itemconfigure(back, fill=C.ACCENT_SOFT)
+                canvas.configure(cursor='hand2')
+                canvas.delete('status_hint')
+                canvas.create_text(width - 16, top, anchor=tk.NE, text='→ ' + tr(text), fill=C.ACCENT_INK,
+                                   font=self.theme.font_label, tags=('status_hint', tag))
+
+            def leave(_event):
+                canvas.itemconfigure(back, fill=C.SURFACE)
+                canvas.configure(cursor='')
+                canvas.delete('status_hint')
+
+            canvas.tag_bind(tag, '<Enter>', enter)
+            canvas.tag_bind(tag, '<Leave>', leave)
+            canvas.tag_bind(tag, '<ButtonRelease-1>', lambda event: command())
+
+        def _first_steps_wanted(self):
+            """Nothing to show yet: no configuration file, no databases, traces or panels, nothing loading."""
+            return not (self.config_path or self.database_entries or self.trace_entries or self.panels
+                        or self._pending)
+
+        def _first_steps(self):
+            label = 'Cmd' if self.root.tk.call('tk', 'windowingsystem') == 'aqua' else 'Ctrl'
+            steps = [('Datenbasis hinzufügen', 'DBC, ARXML oder HTML', self._add_database_files),
+                     ('Trace öffnen', 'ASC, BLF, MF4, TRC, candump und mehr', self._add_trace_files)]
+            if os.path.isfile(DEMO_CONFIG):
+                steps.append(('Demo-Konfiguration laden', 'Beispiel mit Datenbasis, Trace und Panel',
+                              lambda: self.load_config(DEMO_CONFIG)))
+            return steps, tr('Tipp: %s+K sucht jeden Befehl, z. B. „Kanal“ oder „Dark Mode“.') % label
+
+        def _draw_first_steps(self, canvas, top, width):
+            """Large actions for the empty state: add a database, open a trace, load the demo configuration."""
+            theme = self.theme
+            steps, tip = self._first_steps()
+            canvas.create_text(16, top, anchor=tk.NW, text=tr('Erste Schritte'), fill=C.INK, font=theme.font_title)
+            top += 34
+            card_w, card_h, gap = 260, 68, 14
+            for number, (title, text, command) in enumerate(steps):
+                x = 16 + number * (card_w + gap)
+                tag = 'step%d' % number
+                frame = rounded_rect(canvas, x, top, x + card_w, top + card_h, 10, fill=C.SURFACE_ALT,
+                                     outline=C.LINE_STRONG, width=1, tags=(tag,))
+                canvas.create_text(x + 16, top + 14, anchor=tk.NW, text=tr(title), fill=C.ACCENT_INK,
+                                   font=theme.font_heading, tags=(tag,))
+                canvas.create_text(x + 16, top + 38, anchor=tk.NW, text=tr(text), fill=C.MUTED,
+                                   font=theme.font_axis, width=card_w - 32, tags=(tag,))
+
+                def enter(_event, frame=frame):
+                    canvas.itemconfigure(frame, outline=C.ACCENT, fill=C.ACCENT_SOFT)
+                    canvas.configure(cursor='hand2')
+
+                def leave(_event, frame=frame):
+                    canvas.itemconfigure(frame, outline=C.LINE_STRONG, fill=C.SURFACE_ALT)
+                    canvas.configure(cursor='')
+
+                canvas.tag_bind(tag, '<Enter>', enter)
+                canvas.tag_bind(tag, '<Leave>', leave)
+                canvas.tag_bind(tag, '<ButtonRelease-1>', lambda event, command=command: command())
+            canvas.create_text(16, top + card_h + 16, anchor=tk.NW, text=tip, fill=C.MUTED, font=theme.font_label)
+
+        def _add_database_files(self):
+            """First step "Datenbasis hinzufügen": the tab Datenbasen with the file selection."""
+            self.show_config('databases')
+            self.root.after_idle(self.config_window.databases.choose_files)
+
+        def _add_trace_files(self):
+            """First step "Trace öffnen": the tab CAN-Traces with the file selection."""
+            self.show_config('traces')
+            self.root.after_idle(self.config_window.traces.choose_files)
 
         def _draw_watermark(self):
             """Draw the subtle name behind the windows on the main work area."""
@@ -843,6 +976,7 @@ if tk is not None:
             self.run_button = self.theme.icon_button(
                 toolbar, lambda canvas, color: self._run_icon()(canvas, color),
                 self.toggle_recording, self._run_tooltip, active=lambda: self.run_var.get() == 'start')
+            self.run_button.reason = lambda: tr('Kein Trace zum Abspielen geladen (Datei > CAN-Traces…)')
             self.run_button.pack(side=tk.LEFT, padx=(0, 6))
             tk.Frame(toolbar, background=C.SURFACE, width=12).pack(side=tk.LEFT)
             # One toggle: shows the active data source (page = Trace, radio waves = Live); a click switches.

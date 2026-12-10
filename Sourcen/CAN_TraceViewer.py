@@ -1305,7 +1305,8 @@ if tk is not None:
             # Right to left: clear, save, rules, then the page buttons. They are packed before the filter, so a
             # narrow pane shrinks the filter, not them.
             self.clear_button = self.theme.icon_button(toolbar, draw_delete_icon, self.clear_live,
-                                                       lambda: tr('Aufzeichnung löschen (nur Live)'))
+                                                       lambda: tr('Aufzeichnung löschen'))
+            self.clear_button.reason = lambda: tr('Nur im Zustand Live (Datenquelle im Hauptfenster)')
             self.clear_button.pack(side=tk.RIGHT)
             self._update_clear_button()
             self.theme.icon_button(toolbar, draw_save_icon, self.save_trace_as,
