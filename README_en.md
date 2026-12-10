@@ -87,9 +87,10 @@ The icons below "CANtrix" in the header:
 
 - The first three create a new configuration, load a configuration and save it (without a loaded configuration you are asked for a file name).
 - The next three open the window "Configuration" at the databases or the CAN traces, and a panel.
-- The icons to their right open Database Editor, Trace Viewer (table), Graph Viewer (graph), Panel Viewer, Generator, Logic Analyzer, BLE Monitor, and Oscilloscope.
-- Next comes the Start/Stop toggle (at rest the triangle to start; while recording or playing the highlighted square to stop) and the data source toggle: it shows the active source, Trace (page) or Live (radio waves, highlighted); next to it "Trace" or "Live" is shown; a click switches to the other one. An icon that cannot be used stays grey.
-- On the right are the time slider, time, speed and the checkbox "Follow the Trace Viewer cursor".
+- The icons to their right open Database Editor, Trace Viewer (table), Graph Viewer (graph) and Panel Viewer. The toolbox icon drops down a menu with the tools Generator, Logic Analyzer, BLE Monitor and Oscilloscope.
+- Next comes the Start/Stop toggle: at rest the green triangle with Trace (play the trace), the red dot with Live (start recording); while playing or recording the highlighted square to stop. Then comes the data source toggle: it shows the active source, Trace (page) or Live (radio waves, highlighted); next to it "Trace" or "Live" is shown; a click switches to the other one. An icon that cannot be used stays grey.
+- The selector next to it chooses the CAN channel shown by Trace Viewer and Panel Viewer ("All channels" or a channel of the trace; the same as "Measurement > Select CAN channel…").
+- On the right are the time slider, time, speed and the checkbox "Follow the Trace Viewer cursor". They only apply to the state Trace and are hidden in Live.
 
 ![Main window with status & summary](Screenshots/en/main.png)
 
@@ -181,7 +182,7 @@ With "Columns ▾ > Description" the table shows an additional column "Descripti
 
 Your own remarks on CAN frames and values of environment variables are in the column "Remark" right after "Data". A double-click in this column (or right-click > "Edit remark…") opens an entry field; Enter keeps the text, Escape drops it, an empty text or "Delete remark" removes the remark. The text field above the table also finds remarks. "Columns ▾ > Remarks" hides the column (on by default, saved per trace view). The remarks are saved with "Save as…" (floppy disk icon) in a file of their own next to the trace: `<name of the trace>_remarks.json` (e.g. `drive.asc` → `drive_remarks.json`; with a selected range only its remarks). When a trace is loaded, this file is read as well and every remark is assigned to the right row again by time stamp, ID and channel or name of the environment variable, also when the trace was saved in another format. For a loaded trace every change is written to its remarks file at once (with several traces to the file of the trace the row comes from); remarks on a live recording are saved with "Save as…". Remarks created automatically from rules are described in the chapter “Comment Rules”.
 
-"Measurement > Select CAN channel…" selects the CAN channel shown by the Trace Viewer (or "All channels"). The choice is saved in the configuration. If a loaded trace contains only one channel, it is selected automatically.
+The selector in the header of the main window or "Measurement > Select CAN channel…" selects the CAN channel shown by the Trace Viewer (or "All channels"). The choice is saved in the configuration. If a loaded trace contains only one channel, it is selected automatically.
 
 In the main window, **Trace/Live** switches the Trace Viewer and Panel Viewer between the loaded trace and live recording. **Start** opens the Trace Viewer if needed and starts recording via Vector, USBtingo, or OBDLink / ELM327. The table and graph follow the recording until you page back or zoom. **Fit X** resumes following. The recorder keeps up to 100,000 CAN frames. Switching to **Trace** stops recording. The recording remains available under **Live** until the next start. The waste bin icon in the Trace Viewer discards the live recording even while it is running and resets its time base.
 

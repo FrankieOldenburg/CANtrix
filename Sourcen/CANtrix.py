@@ -152,6 +152,21 @@ def draw_stop_icon(canvas, color):
     canvas.create_rectangle(9, 9, 21, 21, fill=red, outline=red, width=1.5, tags=('icon',))
 
 
+def draw_record_icon(canvas, color):
+    """Red dot: start a live recording."""
+    red = C.DANGER
+    canvas.create_oval(9, 9, 21, 21, fill=red, outline=red, width=1.5, tags=('icon',))
+
+
+def draw_tools_icon(canvas, color):
+    """Toolbox with a small arrow: drop-down menu of the tools."""
+    orange = icon_hue(1)
+    canvas.create_line(10, 11, 10, 8, 17, 8, 17, 11, **icon_line(orange))
+    canvas.create_rectangle(5, 11, 22, 22, fill=orange, outline=orange, tags=('icon',))
+    canvas.create_line(5, 15, 22, 15, **icon_line(C.SURFACE))
+    canvas.create_polygon(23, 18, 28, 18, 25.5, 21, fill=C.MUTED, outline=C.MUTED, tags=('icon',))
+
+
 def draw_source_trace_icon(canvas, color):
     """Page with lines: data source trace file."""
     line = icon_line(icon_hue(3))
@@ -809,22 +824,25 @@ if tk is not None:
                  (draw_open_trace_icon, self.configure_traces, lambda: tr('CAN-Traces… (%s+O)') % label),
                  (draw_open_panel_icon, self.open_panel, lambda: tr('Panel öffnen… (%s+P)') % label)),
                 tuple((icons[key], lambda key=key: self.show_window(key), lambda title=title: tr(title))
-                      for key, title in WINDOWS),
+                      for key, title in WINDOWS if key not in TOOL_KEYS),
             )
             for index, group in enumerate(groups):
                 if index:
                     tk.Frame(toolbar, background=C.SURFACE, width=18).pack(side=tk.LEFT)
                 for draw, command, tip in group:
                     self.theme.icon_button(toolbar, draw, command, tip).pack(side=tk.LEFT, padx=(0, 6))
+            # The tools (Generator, Logic Analyzer, BLE Monitor, oscilloscope) behind one drop-down icon.
+            tools = self.theme.icon_button(toolbar, draw_tools_icon, lambda: self._post_tools_menu(tools),
+                                           lambda: tr('Werkzeuge: Generator, Logic Analyzer, BLE Monitor, Oszilloskop'))
+            tools.pack(side=tk.LEFT, padx=(0, 6))
             # Next to the icons: Start/Stop of the recording, then Trace/Live for Trace Viewer and Panel Viewer.
             # Like Trace/Live: the active state (recording/playing = Start, otherwise Stop) is highlighted.
             tk.Frame(toolbar, background=C.SURFACE, width=18).pack(side=tk.LEFT)
-            # One toggle: stopped shows Start (triangle), running shows Stop (square, highlighted).
+            # One toggle: stopped shows Start (triangle = play the trace, dot = record live), running shows Stop
+            # (square, highlighted).
             self.run_button = self.theme.icon_button(
-                toolbar, lambda canvas, color: (draw_stop_icon if self.run_var.get() == 'start' else draw_start_icon)(
-                    canvas, color),
-                self.toggle_recording, lambda: tr('Stop') if self.run_var.get() == 'start' else tr('Start'),
-                active=lambda: self.run_var.get() == 'start')
+                toolbar, lambda canvas, color: self._run_icon()(canvas, color),
+                self.toggle_recording, self._run_tooltip, active=lambda: self.run_var.get() == 'start')
             self.run_button.pack(side=tk.LEFT, padx=(0, 6))
             tk.Frame(toolbar, background=C.SURFACE, width=12).pack(side=tk.LEFT)
             # One toggle: shows the active data source (page = Trace, radio waves = Live); a click switches.
@@ -838,11 +856,21 @@ if tk is not None:
             self.source_button.pack(side=tk.LEFT, padx=(0, 6))
             self.source_text = tk.StringVar(value='Live' if self.source.get() == 'live' else 'Trace')
             ttk.Label(toolbar, textvariable=self.source_text, width=6, foreground=C.MUTED).pack(side=tk.LEFT)
+            # CAN channel shown by Trace Viewer and Panel Viewer (also under "Messung > CAN-Kanal auswählen…").
+            self.channel_var = tk.StringVar()
+            self.channel_box = ttk.Combobox(toolbar, textvariable=self.channel_var, state='readonly', width=11)
+            self.channel_box.pack(side=tk.LEFT, padx=(6, 0))
+            self.channel_box.bind('<<ComboboxSelected>>', lambda event: self._channel_selected())
+            self.theme.bind_tooltip(self.channel_box, lambda: tr('CAN-Kanal für Trace Viewer und Panel Viewer'))
+            self._update_channel_box()
             for variable in (self.run_var, self.source):
                 variable.trace_add('write', lambda *args: self._refresh_toolbar_icons())
             self.source.trace_add('write', lambda *args: self.source_text.set(
                 'Live' if self.source.get() == 'live' else 'Trace'))
             # Time of the Panel Viewer (trace state): slider, time, speed, follow the cursor of the Trace Viewer.
+            # Only in the state Trace: hidden while the data source is Live (_update_time_controls).
+            toolbar = self.time_frame = tk.Frame(toolbar, background=C.SURFACE)
+            toolbar.pack(side=tk.RIGHT)
             self.follow_box = ttk.Checkbutton(toolbar, text=tr('Cursor des Trace Viewers folgen'),
                                               variable=self.follow_var, command=self._remember_time_settings)
             self.follow_box.pack(side=tk.RIGHT)
@@ -877,6 +905,67 @@ if tk is not None:
         def _choose_source(self, value):
             self.source.set(value)
             self.change_source()
+
+        def _run_icon(self):
+            if self.run_var.get() == 'start':
+                return draw_stop_icon
+            return draw_record_icon if self.source.get() == 'live' else draw_start_icon
+
+        def _run_tooltip(self):
+            live = self.source.get() == 'live'
+            if self.run_var.get() == 'start':
+                return tr('Aufzeichnung beenden') if live else tr('Abspielen anhalten')
+            return tr('Aufzeichnung starten') if live else tr('Trace abspielen')
+
+        def _post_tools_menu(self, button):
+            """Drop-down menu of the tool windows under the toolbar icon."""
+            label = 'Cmd' if self.root.tk.call('tk', 'windowingsystem') == 'aqua' else 'Ctrl'
+            menu = tk.Menu(button, tearoff=False)
+            for number, (key, title) in enumerate(WINDOWS, 1):
+                if key in TOOL_KEYS:
+                    menu.add_command(label=tr(title), accelerator='%s+%d' % (label, number),
+                                     command=lambda key=key: self.show_window(key))
+            try:
+                menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height())
+            finally:
+                menu.grab_release()
+
+        def _channel_names(self):
+            channels = [None] + list(self.channel_choices())
+            return channels, [tr('Alle Kanäle')] + [tr('Kanal %s') % channel for channel in channels[1:]]
+
+        def _update_channel_box(self):
+            """Entries and value of the channel selection in the toolbar (trace loaded, channel or language changed)."""
+            box = getattr(self, 'channel_box', None)
+            if box is None:
+                return
+            channels, names = self._channel_names()
+            try:
+                box.configure(values=names)
+                self.channel_var.set(names[channels.index(self.channel)] if self.channel in channels else names[0])
+            except tk.TclError:  # the main window is being closed
+                pass
+
+        def _channel_selected(self):
+            channels, names = self._channel_names()
+            choice = self.channel_var.get()
+            channel = channels[names.index(choice)] if choice in names else None
+            if channel != self.channel:
+                self.set_channel(channel)
+
+        def _update_time_controls(self):
+            """Slider, time, speed and "follow the cursor" exist only for the state Trace: hidden while Live."""
+            frame = getattr(self, 'time_frame', None)
+            if frame is None:
+                return
+            live = self.source.get() == 'live'
+            try:
+                if live and frame.winfo_manager():
+                    frame.pack_forget()
+                elif not live and not frame.winfo_manager():
+                    frame.pack(side=tk.RIGHT)
+            except tk.TclError:
+                pass
 
         def _refresh_toolbar_icons(self):
             try:
@@ -1004,6 +1093,7 @@ if tk is not None:
 
         def render_status(self):
             """Summary of the opened files, as the CAN Tracer showed it."""
+            self._update_channel_box()
             messages = self.database['messages'] if self.database else []
             frames = self.trace['frames'] if self.trace else []
             index = MessageIndex(messages)
@@ -1802,6 +1892,7 @@ if tk is not None:
                 can_start = not running and (panel.can_play() if panel is not None
                                              else self._local_range()[1] > self._local_range()[0])
             self._can_start = can_start  # also for the tray menu
+            self._update_time_controls()
             try:
                 # The time controls act on the Panel Viewer in the state Trace.
                 active = self.source.get() != 'live' and (bool(self._panel_apps()) or bool(self.trace))
