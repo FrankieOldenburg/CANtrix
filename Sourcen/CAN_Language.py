@@ -502,12 +502,7 @@ EN = {
     'Speichern fehlgeschlagen:\n%s': 'Saving failed:\n%s',
     'Konfiguration gespeichert: %s': 'Configuration saved: %s',
     'Konfiguration nicht gefunden:\n%s': 'Configuration not found:\n%s',
-    'Plugins geändert – mit „Konfiguration speichern unter…“ sichern':
-        'Plugins changed – keep them with “Save configuration as…”',
     'Die Datei ist keine CANtrix-Konfiguration.': 'The file is not a CANtrix configuration.',
-    'Plugins konnten nicht in der Konfiguration gespeichert werden:\n%s':
-        'The plugins could not be saved in the configuration:\n%s',
-    'Plugins gespeichert in %s': 'Plugins saved in %s',
     'Plugin-Skript nicht gefunden:\n%s': 'Plugin script not found:\n%s',
     'Das Plugin "%s" braucht einen Trace.\nBitte zuerst einen CAN-Trace öffnen.':
         'The plugin "%s" needs a trace.\nPlease open a CAN trace first.',
@@ -541,7 +536,6 @@ EN = {
     'Plugins sind Python-Skripte im Ordner %s': 'Plugins are Python scripts in the folder %s',
     'Neues Plugin': 'New plugin',
     'Plugin bearbeiten': 'Edit plugin',
-    'Python-Skripte': 'Python scripts',
     'Konfigurierte Plugins': 'Configured plugins',
     'Skript': 'Script',
     'Argumente': 'Arguments',
@@ -600,7 +594,6 @@ EN = {
     'Datenbasen…': 'Databases…',
     'Datenbasen… (%s+D)': 'Databases… (%s+D)',
     'Datenbasen: DBC, ARXML oder HTML-Message-Catalogue': 'Databases: DBC, ARXML or HTML message catalogue',
-    'CAN-Datenbasen der Konfiguration': 'CAN databases of the configuration',
     'Geladene Datenbasen': 'Loaded databases',
     'Neue Datenbasis': 'New database',
     'Datenbasis bearbeiten': 'Edit database',
@@ -630,7 +623,6 @@ EN = {
     'CAN-Traces': 'CAN traces',
     'CAN-Traces…': 'CAN traces…',
     'CAN-Traces… (%s+O)': 'CAN traces… (%s+O)',
-    'CAN-Traces der Konfiguration': 'CAN traces of the configuration',
     'Geladene Traces': 'Loaded traces',
     'Neuer Trace': 'New trace',
     'Trace bearbeiten': 'Edit trace',
@@ -665,6 +657,34 @@ EN = {
     'Werkzeuge': 'Tools',
     'Messung': 'Measurement',
     'CAN-Interface…': 'CAN interface…',
+    'Konfiguration bearbeiten…': 'Edit configuration…',
+    'Quellen': 'Sources',
+    'Panels der Konfiguration': 'Panels of the configuration',
+    'Hinzufügen…': 'Add…',
+    'Fenster öffnen': 'Open window',
+    'Offen': 'Open',
+    'Geschlossen': 'Closed',
+    'Ein geschlossenes Panel-Fenster bleibt in der Konfiguration; "Entfernen" nimmt es heraus.':
+        'A closed panel window stays in the configuration; "Remove" takes it out.',
+    'Panel entfernt: %s': 'Panel removed: %s',
+    'Eingänge der Live-Aufzeichnung': 'Inputs of the live recording',
+    'Vector I/O, Shelly The Pill und TRACE32 gehören zur Konfiguration, das CAN-Interface gilt für alle '
+    'Konfigurationen.': 'Vector I/O, Shelly The Pill and TRACE32 belong to the configuration, the CAN interface '
+                       'applies to all configurations.',
+    'Quellen der Live-Aufzeichnung: CAN-Interface, Vector I/O, Shelly The Pill, TRACE32':
+        'Sources of the live recording: CAN interface, Vector I/O, Shelly The Pill, TRACE32',
+    'Einstellen…': 'Configure…',
+    'Änderungen gelten sofort und kommen mit "Konfiguration speichern" in die Datei.':
+        'Changes apply right away and go into the file with "Save configuration".',
+    'kein Port': 'no port',
+    'Nicht eingerichtet': 'Not set up',
+    '%s · Seriennummer %s · %s Ein-/Ausgänge': '%s · serial number %s · %s inputs/outputs',
+    '%s · %s Eingänge': '%s · %s inputs',
+    'Einstellungen im Trace Viewer': 'Settings in the Trace Viewer',
+    'Keine Variablen': 'No variables',
+    '%s · %s Elemente': '%s · %s elements',
+    'Die Konfiguration „%s“ wurde geändert.\n\nÄnderungen speichern?':
+        'The configuration “%s” was changed.\n\nSave the changes?',
     'TRACE32': 'TRACE32',
     'TRACE32-Variablen': 'TRACE32 variables',
     'TRACE32 Host': 'TRACE32 host',

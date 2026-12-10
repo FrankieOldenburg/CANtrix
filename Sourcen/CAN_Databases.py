@@ -6,7 +6,7 @@ Eine Datenbasis mit CAN-Kanal gilt nur für die Frames dieses Kanals (und hat do
 für alle Kanäle. load_databases liest die Dateien (unveränderte aus einem Cache) und führt sie mit
 combine_databases (CAN_Common.py) zu einer Datenbasis zusammen, die alle Fenster wie bisher nutzen.
 
-DatabaseConfigWindow: Fenster zum Hinzufügen, Ändern und Entfernen, aufgebaut wie das Plugin-Fenster.
+DatabasePage: Seite "Datenbasen" im Fenster "Konfiguration" (CAN_ConfigWindow) zum Hinzufügen, Ändern und Entfernen.
 
 Nur Standardbibliothek, kompatibel mit Python 3.6.
 """
@@ -18,7 +18,7 @@ try:
 except ImportError:
     tk = None
 
-from CAN_Common import DATABASE_TYPES, C, Theme, apply_appearance, combine_databases, resolve_path
+from CAN_Common import DATABASE_TYPES, C, combine_databases, resolve_path
 from CAN_Language import set_text, tr
 from CAN_TraceViewer import de_int, natural_key, read_database
 
@@ -106,14 +106,16 @@ def channel_text(channel):
 
 if tk is not None:
 
-    class DatabaseConfigWindow(object):
-        """Add, change and remove databases. on_change(entries) gets the new list after every change.
-        channels(): CAN channels of the loaded trace; info(entry): text of the column "Inhalt"."""
+    class DatabasePage(object):
+        """Page "Datenbasen" of the configuration window: add, change and remove databases. on_change(entries)
+        gets the new list after every change. channels(): CAN channels of the loaded trace; info(entry): text of
+        the column "Inhalt". The page is built into the frame self.frame (child of parent); window is the
+        toplevel for dialogs, status the status variable of the window."""
 
         COLUMNS = (('file', 'Datei', 220), ('channel', 'CAN-Kanal', 110), ('content', 'Inhalt', 210),
                    ('path', 'Pfad', 320))
 
-        def __init__(self, parent, entries, on_change, channels=None, info=None, attach_menu=None,
+        def __init__(self, parent, window, theme, status, entries, on_change, channels=None, info=None,
                      initial_dir=None):
             self.entries = [dict(entry) for entry in entries]
             self.on_change = on_change
@@ -121,20 +123,14 @@ if tk is not None:
             self.info = info or (lambda entry: '')
             self.initial_dir = initial_dir
             self.editing = None  # index of the database shown in the form, None for a new one
-            window = self.window = tk.Toplevel(parent)
-            apply_appearance(window)
-            window.title('CANtrix – ' + tr('Datenbasen'))
-            theme = self.theme = Theme(window)
-            self.status = tk.StringVar()
-            set_text(self.status, 'Datenbasen: DBC, ARXML oder HTML-Message-Catalogue')
+            self.window = window
+            self.theme = theme
+            self.status = status
             self.path_var = tk.StringVar()
             self.channel_var = tk.StringVar()
             self.form_title = tk.StringVar(value=tr('Neue Datenbasis'))
-            theme.header(window, tr('Datenbasen'), tr('CAN-Datenbasen der Konfiguration'))
-            theme.footer(window, self.status)
 
-            body = tk.Frame(window, background=C.APP_BG)
-            body.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+            body = self.frame = tk.Frame(parent, background=C.APP_BG, padx=12, pady=12)
 
             # The form is packed first (at the bottom), so it always stays complete; the list gets the rest.
             form_pane, _ = theme.pane(body, variable=self.form_title)
@@ -174,19 +170,15 @@ if tk is not None:
             ttk.Button(buttons, text=tr('Neu'), command=self.new).pack(side=tk.LEFT)
             self.remove_button = ttk.Button(buttons, text=tr('Entfernen'), command=self.remove)
             self.remove_button.pack(side=tk.LEFT, padx=6)
-            ttk.Button(buttons, text=tr('Schließen'), command=window.destroy).pack(side=tk.RIGHT)
             self.save_button = ttk.Button(buttons, text=tr('Hinzufügen'), style='Accent.TButton', command=self.save)
-            self.save_button.pack(side=tk.RIGHT, padx=6)
+            self.save_button.pack(side=tk.RIGHT)
 
-            if attach_menu is not None:
-                attach_menu(window)
             self.refresh()
             self.new()
-            # Size from what the content needs, so nothing is cut off (fonts differ between systems).
-            window.update_idletasks()
-            width, height = max(900, window.winfo_reqwidth()), max(560, window.winfo_reqheight())
-            window.geometry('%dx%d' % (width, height))
-            window.minsize(min(width, 680), window.winfo_reqheight())
+
+        def hint(self):
+            """Status text while the page is shown."""
+            set_text(self.status, 'Datenbasen: DBC, ARXML oder HTML-Message-Catalogue')
 
         # ---------------------------------------------------------------- list
 

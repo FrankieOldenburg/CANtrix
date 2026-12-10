@@ -351,31 +351,26 @@ class PluginRun(object):
 
 # ---------------------------------------------------------------- configuration window
 
-class PluginConfigWindow(object):
-    """Add, change and remove plugins. on_change(plugins) gets the new list after every change."""
+class PluginPage(object):
+    """Page "Plugins" of the configuration window (CAN_ConfigWindow): add, change and remove plugins.
+    on_change(plugins) gets the new list after every change. Built into self.frame like DatabasePage."""
 
     COLUMNS = (('name', 'Name', 180), ('script', 'Skript', 260), ('mode', 'Modus', 130), ('arguments', 'Argumente', 180))
 
-    def __init__(self, parent, plugins, on_change, attach_menu=None):
+    def __init__(self, parent, window, theme, status, plugins, on_change):
         self.plugins = [dict(plugin) for plugin in plugins]
         self.on_change = on_change
         self.editing = None  # index of the plugin shown in the form, None for a new one
-        window = self.window = tk.Toplevel(parent)
-        apply_appearance(window)
-        window.title('CANtrix – Plugins')
-        theme = self.theme = Theme(window)
-        self.status = tk.StringVar()
-        set_text(self.status, 'Plugins sind Python-Skripte im Ordner %s', PLUGINS_DIR)
+        self.window = window
+        self.theme = theme
+        self.status = status
         self.name_var = tk.StringVar()
         self.script_var = tk.StringVar()
         self.arguments_var = tk.StringVar()
         self.mode_var = tk.StringVar(value='trace')
         self.form_title = tk.StringVar(value=tr('Neues Plugin'))
-        theme.header(window, 'Plugins', tr('Python-Skripte'))
-        theme.footer(window, self.status)
 
-        body = tk.Frame(window, background=C.APP_BG)
-        body.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+        body = self.frame = tk.Frame(parent, background=C.APP_BG, padx=12, pady=12)
 
         # The form is packed first (at the bottom), so it always stays complete; the list gets the rest.
         form_pane, _ = theme.pane(body, variable=self.form_title)
@@ -425,19 +420,14 @@ class PluginConfigWindow(object):
         ttk.Button(buttons, text=tr('Neu'), command=self.new).pack(side=tk.LEFT)
         self.remove_button = ttk.Button(buttons, text=tr('Entfernen'), command=self.remove)
         self.remove_button.pack(side=tk.LEFT, padx=6)
-        ttk.Button(buttons, text=tr('Schließen'), command=window.destroy).pack(side=tk.RIGHT)
         self.save_button = ttk.Button(buttons, text=tr('Hinzufügen'), style='Accent.TButton', command=self.save)
-        self.save_button.pack(side=tk.RIGHT, padx=6)
+        self.save_button.pack(side=tk.RIGHT)
 
-        if attach_menu is not None:
-            attach_menu(window)
         self.refresh()
         self.new()
-        # Size from what the content needs, so nothing is cut off (fonts differ between systems).
-        window.update_idletasks()
-        width, height = max(860, window.winfo_reqwidth()), max(600, window.winfo_reqheight())
-        window.geometry('%dx%d' % (width, height))
-        window.minsize(min(width, 680), window.winfo_reqheight())
+
+    def hint(self):
+        set_text(self.status, 'Plugins sind Python-Skripte im Ordner %s', PLUGINS_DIR)
 
     def reload(self, plugins):
         """Show the plugins of another configuration (after loading or starting a new one)."""

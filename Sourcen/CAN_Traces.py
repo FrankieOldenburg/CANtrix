@@ -12,7 +12,7 @@ bisher nutzen:
 - 'remarks': die Anker der Bemerkungsdateien aller Traces (CAN_Remarks), mit verschobener Zeit.
 - 'rules': die Regeln für automatische Bemerkungen aller Traces (CAN_CommentRules), None ohne Regeldatei.
 
-TraceConfigWindow: Fenster zum Hinzufügen, Ändern und Entfernen, aufgebaut wie das Plugin-Fenster.
+TracePage: Seite "CAN-Traces" im Fenster "Konfiguration" (CAN_ConfigWindow) zum Hinzufügen, Ändern und Entfernen.
 
 Nur Standardbibliothek, kompatibel mit Python 3.6.
 """
@@ -24,7 +24,7 @@ try:
 except ImportError:
     tk = None
 
-from CAN_Common import C, Theme, apply_appearance, resolve_path
+from CAN_Common import C, resolve_path
 from CAN_Databases import file_stamp
 from CAN_Language import set_text, tr
 from CAN_CommentRules import merge_rules, read_rules
@@ -152,31 +152,26 @@ def trace_summary(part):
 
 if tk is not None:
 
-    class TraceConfigWindow(object):
-        """Add, change and remove traces. on_change(entries) gets the new list after every change.
-        info(entry): text of the column "Inhalt" ('!' at the start marks an error)."""
+    class TracePage(object):
+        """Page "CAN-Traces" of the configuration window: add, change and remove traces. on_change(entries) gets
+        the new list after every change. info(entry): text of the column "Inhalt" ('!' at the start marks an
+        error). Built into self.frame like DatabasePage."""
 
         COLUMNS = (('file', 'Datei', 220), ('content', 'Inhalt', 380), ('path', 'Pfad', 320))
 
-        def __init__(self, parent, entries, on_change, info=None, attach_menu=None, initial_dir=None):
+        def __init__(self, parent, window, theme, status, entries, on_change, info=None, initial_dir=None):
             self.entries = [dict(entry) for entry in entries]
             self.on_change = on_change
             self.info = info or (lambda entry: '')
             self.initial_dir = initial_dir
             self.editing = None  # index of the trace shown in the form, None for a new one
-            window = self.window = tk.Toplevel(parent)
-            apply_appearance(window)
-            window.title('CANtrix – ' + tr('CAN-Traces'))
-            theme = self.theme = Theme(window)
-            self.status = tk.StringVar()
-            set_text(self.status, 'Die Traces werden über ihre Startzeit zu einem Trace zusammengeführt.')
+            self.window = window
+            self.theme = theme
+            self.status = status
             self.path_var = tk.StringVar()
             self.form_title = tk.StringVar(value=tr('Neuer Trace'))
-            theme.header(window, tr('CAN-Traces'), tr('CAN-Traces der Konfiguration'))
-            theme.footer(window, self.status)
 
-            body = tk.Frame(window, background=C.APP_BG)
-            body.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+            body = self.frame = tk.Frame(parent, background=C.APP_BG, padx=12, pady=12)
             # The form is packed first (at the bottom), so it always stays complete; the list gets the rest.
             form_pane, _ = theme.pane(body, variable=self.form_title)
             form_pane.pack(side=tk.BOTTOM, fill=tk.X)
@@ -212,18 +207,14 @@ if tk is not None:
             ttk.Button(buttons, text=tr('Neu'), command=self.new).pack(side=tk.LEFT)
             self.remove_button = ttk.Button(buttons, text=tr('Entfernen'), command=self.remove)
             self.remove_button.pack(side=tk.LEFT, padx=6)
-            ttk.Button(buttons, text=tr('Schließen'), command=window.destroy).pack(side=tk.RIGHT)
             self.save_button = ttk.Button(buttons, text=tr('Hinzufügen'), style='Accent.TButton', command=self.save)
-            self.save_button.pack(side=tk.RIGHT, padx=6)
+            self.save_button.pack(side=tk.RIGHT)
 
-            if attach_menu is not None:
-                attach_menu(window)
             self.refresh()
             self.new()
-            window.update_idletasks()
-            width, height = max(900, window.winfo_reqwidth()), max(520, window.winfo_reqheight())
-            window.geometry('%dx%d' % (width, height))
-            window.minsize(min(width, 680), window.winfo_reqheight())
+
+        def hint(self):
+            set_text(self.status, 'Die Traces werden über ihre Startzeit zu einem Trace zusammengeführt.')
 
         def reload(self, entries):
             """Show the traces of another configuration (after loading or starting a new one)."""

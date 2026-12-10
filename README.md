@@ -76,7 +76,7 @@ Datenbasen, CAN-Traces und Panel werden nur im Hauptfenster geöffnet, über das
 
 Die Menüs:
 
-- **Datei:** Konfiguration neu, laden, speichern, die zuletzt verwendeten Konfigurationen sowie Datenbasen, CAN-Traces und Panel.
+- **Datei:** Konfiguration neu, laden, speichern, die zuletzt verwendeten Konfigurationen, "Konfiguration bearbeiten…" (Fenster "Konfiguration") sowie Datenbasen, CAN-Traces und Panel.
 - **Ansicht:** Hauptfenster, Database Editor (Cmd/Ctrl+1), Trace Viewer (Cmd/Ctrl+2), Graph Viewer (Cmd/Ctrl+3), Panel Viewer (Cmd/Ctrl+4), dazu "Gedockte Ansicht" und "In die Menüleiste" bzw. "In den Infobereich (Systemtray)".
 - **Werkzeuge:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) und Oszilloskop (Cmd/Ctrl+8).
 - **Messung:** Start und Stop (wie der Umschalter in der Kopfleiste), die Datenquelle Trace oder Live und "CAN-Kanal auswählen…".
@@ -86,7 +86,7 @@ Die Menüs:
 Die Symbole unter "CANtrix" in der Kopfleiste:
 
 - Die ersten drei erstellen eine neue Konfiguration, laden eine Konfiguration und speichern sie (ohne geladene Konfiguration wird nach dem Dateinamen gefragt).
-- Die nächsten drei öffnen die Fenster "Datenbasen" und "CAN-Traces" und ein Panel.
+- Die nächsten drei öffnen das Fenster "Konfiguration" bei den Datenbasen bzw. den CAN-Traces und ein Panel.
 - Die Symbole rechts davon öffnen Database Editor, Trace Viewer (Tabelle), Graph Viewer (Grafik), Panel Viewer, Generator, Logic Analyzer, BLE Monitor und Oszilloskop.
 - Danach folgt der Umschalter Start/Stop (im Ruhezustand das Dreieck zum Starten, während der Aufzeichnung bzw. des Abspielens hervorgehoben das Quadrat zum Beenden) sowie der Umschalter für die Datenquelle: er zeigt die aktive Quelle, Trace (Seite) oder Live (Funkwellen, hervorgehoben), daneben steht "Trace" bzw. "Live"; ein Klick wechselt zur anderen. Ein nicht bedienbares Symbol bleibt grau.
 - Rechts stehen Zeitschieber, Zeit, Tempo und der Haken "Cursor des Trace Viewers folgen".
@@ -95,7 +95,7 @@ Die Symbole unter "CANtrix" in der Kopfleiste:
 
 ### Datenbasen
 
-Eine Konfiguration kann mehrere Datenbasen enthalten. "Datei > Datenbasen…" (Cmd/Ctrl+D) oder das Symbol in der Kopfleiste öffnet das Fenster "Datenbasen": oben die Liste mit Datei, CAN-Kanal, Inhalt (Anzahl der Nachrichten und Signale) und Pfad, unten das Formular.
+Eine Konfiguration kann mehrere Datenbasen enthalten. "Datei > Datenbasen…" (Cmd/Ctrl+D) oder das Symbol in der Kopfleiste öffnet die Registerkarte "Datenbasen" im Fenster "Konfiguration": oben die Liste mit Datei, CAN-Kanal, Inhalt (Anzahl der Nachrichten und Signale) und Pfad, unten das Formular.
 
 - "Auswählen…" fügt eine oder mehrere Dateien als neue Datenbasen hinzu; sie bekommen den im Formular gewählten CAN-Kanal.
 - Zum Ändern eine Zeile anklicken, Datei oder CAN-Kanal ändern und "Übernehmen" wählen; "Entfernen" nimmt sie aus der Liste, "Neu" leert das Formular.
@@ -105,7 +105,7 @@ Eine Konfiguration kann mehrere Datenbasen enthalten. "Datei > Datenbasen…" (C
 
 ### CAN-Traces
 
-Eine Konfiguration kann mehrere CAN-Traces enthalten, die nach dem Laden als ein einziger Trace behandelt werden. "Datei > CAN-Traces…" (Cmd/Ctrl+O) oder das Symbol in der Kopfleiste öffnet das Fenster "CAN-Traces", aufgebaut wie das Fenster "Datenbasen": oben die Liste mit Datei, Inhalt (Frames, Startzeit, Beginn im Gesamt-Trace) und Pfad, unten das Formular mit Datei, "Auswählen…" (auch mehrere Dateien), Neu, Hinzufügen/Übernehmen, Entfernen.
+Eine Konfiguration kann mehrere CAN-Traces enthalten, die nach dem Laden als ein einziger Trace behandelt werden. "Datei > CAN-Traces…" (Cmd/Ctrl+O) oder das Symbol in der Kopfleiste öffnet die Registerkarte "CAN-Traces" im Fenster "Konfiguration", aufgebaut wie die Datenbasen: oben die Liste mit Datei, Inhalt (Frames, Startzeit, Beginn im Gesamt-Trace) und Pfad, unten das Formular mit Datei, "Auswählen…" (auch mehrere Dateien), Neu, Hinzufügen/Übernehmen, Entfernen.
 
 - Traces mit Startzeit (z. B. die `date`-Zeile in ASC) werden über die absolute Zeit ausgerichtet: Der früheste beginnt bei 0 s, die anderen entsprechend später. So passen aufeinanderfolgende Aufzeichnungen ebenso wie gleichzeitige von verschiedenen Bussen zusammen, die Reihenfolge in der Liste spielt dann keine Rolle.
 - Ein Trace ohne Startzeit (z. B. SLCAN) schließt an das Ende des vorherigen in der Liste an.
@@ -116,6 +116,15 @@ Eine Konfiguration kann mehrere CAN-Traces enthalten, die nach dem Laden als ein
 ### Konfigurationen
 
 Über das Menü "Datei" lassen sich Datenbasis, Trace, Panel, Plugins und Fenstereinstellungen als Konfiguration (`.canconfig`) speichern und wieder laden. Mit "Neue Konfiguration" beginnt man leer. Die letzten 5 Konfigurationen stehen im Menü "Datei" direkt zur Auswahl.
+
+"Datei > Konfiguration bearbeiten…" öffnet das Fenster "Konfiguration" mit den Registerkarten:
+
+- **Datenbasen** und **CAN-Traces** (siehe oben).
+- **Panels:** alle Panels der Konfiguration, auch die ohne offenes Fenster (Spalte "Fenster": Offen/Geschlossen). "Hinzufügen…" lädt weitere Panels, "Fenster öffnen" (oder Doppelklick) zeigt ein Panel, "Entfernen" nimmt es aus der Konfiguration. Ein geschlossenes Panel-Fenster bleibt in der Konfiguration und wird beim Laden nicht geöffnet.
+- **Plugins** (siehe Kapitel „Plugins“).
+- **Quellen:** die Eingänge der Live-Aufzeichnung (CAN-Interface, Vector I/O, Shelly The Pill, TRACE32) mit ihrer aktuellen Einstellung; "Einstellen…" öffnet den jeweiligen Dialog. Das CAN-Interface gilt für alle Konfigurationen, die anderen gehören zur Konfiguration.
+
+Alle Änderungen gelten sofort, in die Datei kommen sie erst mit "Konfiguration speichern" (auch als Button im Fenster). Solange es ungespeicherte Änderungen gibt, steht im Fenstertitel ein `*`; vor "Neue Konfiguration", dem Laden einer anderen Konfiguration und dem Beenden fragt CANtrix, ob sie gespeichert werden sollen. Fenstergrößen und -positionen zählen dabei nicht als Änderung.
 
 ### Database Editor
 
@@ -310,7 +319,7 @@ Mit "Datei > Panel öffnen…" wird ein Vector-Panel (`.xvp`) geladen und im Pan
 
 Panel-Buttons eines Panels (z. B. "config") öffnen beim Anklicken die dort hinterlegten Panels, jedes in einem eigenen Panel-Viewer-Fenster. Die Dateien werden im Ordner des Panels mit dem Button gesucht. Ein bereits geöffnetes Panel kommt nach vorn.
 
-Es können mehrere Panels gleichzeitig geöffnet werden (Mehrfachauswahl im Dateidialog oder "Panel öffnen…" mehrmals): jedes bekommt ein eigenes Panel-Viewer-Fenster und wird in der Konfiguration gespeichert. Alle Panels zeigen dieselbe Zeit; Zeitschieber, Start/Stop und Cursor-Folgen gehören zum ersten (obersten) offenen Panel. Wird ein Panel-Fenster geschlossen, verschwindet sein Panel aus der Konfiguration. Auf der Kommandozeile kann `-p` mehrfach angegeben werden.
+Es können mehrere Panels gleichzeitig geöffnet werden (Mehrfachauswahl im Dateidialog oder "Panel öffnen…" mehrmals): jedes bekommt ein eigenes Panel-Viewer-Fenster und wird in der Konfiguration gespeichert. Alle Panels zeigen dieselbe Zeit; Zeitschieber, Start/Stop und Cursor-Folgen gehören zum ersten (obersten) offenen Panel. Wird ein Panel-Fenster geschlossen, bleibt sein Panel in der Konfiguration; herausnehmen lässt es sich im Fenster "Konfiguration" (Registerkarte "Panels"). Auf der Kommandozeile kann `-p` mehrfach angegeben werden.
 
 - mit dem Zeitschieber im Hauptfenster (daneben die Zeit),
 - per "Start" und "Stop" im Hauptfenster (Zustand "Trace"; das Tempo (0,5× bis 1000× oder ∞ = unendlich, springt sofort ans Ende; Standard 100×) steht daneben im Hauptfenster, die Leertaste startet und hält ebenfalls an; das Abspielen beginnt immer am Anfang des Traces),
@@ -555,7 +564,7 @@ Plugins sind Python-Skripte. Sie können im Ordner `Plugins` (auch in Unterordne
 
 ### Einrichten
 
-Unter "Plugins > Plugins konfigurieren…" wird ein Skript ausgewählt und bekommt einen Namen. Optional lassen sich Argumente angeben (z. B. `--serve`).
+Unter "Plugins > Plugins konfigurieren…" (Registerkarte "Plugins" im Fenster "Konfiguration") wird ein Skript ausgewählt und bekommt einen Namen. Optional lassen sich Argumente angeben (z. B. `--serve`).
 
 Der **Modus** legt fest, was das Skript bekommt:
 
@@ -565,7 +574,7 @@ Der **Modus** legt fest, was das Skript bekommt:
 
 ### Plugins und Konfigurationen
 
-Die Plugins gehören zur jeweiligen Konfiguration (`.canconfig`), jede Konfiguration hat also ihre eigenen Plugins. Änderungen werden sofort in der geöffneten Konfiguration gespeichert. Die Plugins der aktuellen Konfiguration stehen im Menü "Plugins" zur Auswahl und im Statusfenster.
+Die Plugins gehören zur jeweiligen Konfiguration (`.canconfig`), jede Konfiguration hat also ihre eigenen Plugins. Änderungen gelten sofort und werden mit "Konfiguration speichern" in der Datei gesichert. Die Plugins der aktuellen Konfiguration stehen im Menü "Plugins" zur Auswahl und im Statusfenster.
 
 ### Ausführen
 

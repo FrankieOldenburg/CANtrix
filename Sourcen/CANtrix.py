@@ -37,20 +37,21 @@ from CAN_Info import (VERSION, AboutWindow, InfoWindow, can_self_update, check_u
 import CAN_Tray
 from CAN_Panel import DEFAULT_SPEED, SPEEDS, bound_count, read_panel
 from CAN_Language import LANGUAGES, keep_language, language, load_language, set_language, set_text, tr
-from CAN_Plugins import PluginConfigWindow, PluginRun, build_command, normalize_plugins, script_path
+from CAN_Plugins import PluginRun, build_command, normalize_plugins, script_path
 from CAN_RecorderSettings import (BITRATES as RECORDER_BITRATES, DATA_BITRATES as RECORDER_DATA_BITRATES,
                                   INTERFACES as RECORDER_INTERFACES, TIMING_FIELDS, normalize_connection,
                                   vector_fd_timing)
 from CAN_TraceViewer import DASH, SectionWindow, absolute_time_text, de_int, natural_key, trace_channels
-from CAN_Traces import TraceConfigWindow, config_traces, load_traces, normalize_traces, trace_summary
+from CAN_Traces import config_traces, load_traces, normalize_traces, trace_summary
 from CAN_VectorIO import VectorIODialog, create_vector_io_database, normalize_vector_io
 from CAN_Shelly import ShellyDialog, ShellyReader, create_shelly_database, normalize_shelly
 from CAN_BLEMonitor import assign_names, create_ble_database, normalize_ble_variables
 from CAN_DbcEditor import copy_generated_dbc, generated_category
 from CAN_TraceWriters import write_trace
 from CAN_Trixie import Trixie
-from CAN_Databases import (DatabaseConfigWindow, config_databases, database_summary, load_databases,
-                           normalize_databases)
+from CAN_Databases import config_databases, database_summary, load_databases, normalize_databases
+from CAN_ConfigWindow import ConfigWindow
+from CAN_Debugger import variable_names as debugger_variable_names
 
 SETTINGS_PATH = os.path.join(os.path.expanduser('~'), '.cantrix.json')
 CONFIG_FORMAT = 'CANtrix'
@@ -292,13 +293,16 @@ if tk is not None:
             self.ble_pending = collections.deque(maxlen=10000)  # values while no Trace Viewer is open
             self.database = None
             self._database_cache = {}  # path -> ((mtime, size), database): unchanged files are not read again
-            self.database_config = None  # open DatabaseConfigWindow
+            self.config_window = None  # open ConfigWindow (CAN_ConfigWindow.py): databases, traces, panels, …
+            # Content of the configuration when it was last loaded or saved (_config_content); None while a
+            # configuration is being loaded. A difference is shown with * in the title (config_changed).
+            self._saved_config = None
+            self._title = None
             # Traces of the configuration: [{'path'}] (CAN_Traces.py); self.trace is all of them combined into one
             # ({'name', 'path', 'frames', 'status_count', 'recent', 'environment', 'start', 'traces'}), None without.
             self.trace_entries = []
             self.trace = None
             self._trace_cache = {}  # path -> ((mtime, size), trace as read): unchanged files are not read again
-            self.trace_config = None  # open TraceConfigWindow
             self.generator_entries = []  # entries of the generator (CAN_Generator.py), kept while it is closed
             self.panels = {}  # window key -> panel {'name', 'path', 'title', 'width', 'height', 'controls'} (read_panel)
             self.config_path = None
@@ -318,7 +322,6 @@ if tk is not None:
             # settings file, start in the current, not yet saved configuration; they leave the settings
             # file once they were saved in a configuration (write_config).
             self.plugins = normalize_plugins(self.settings.get('plugins'))
-            self.plugin_config = None  # open PluginConfigWindow
             self.plugin_runs = []  # PluginRun windows
             self.info = None  # open InfoWindow
             self.about = None  # open AboutWindow
@@ -373,6 +376,7 @@ if tk is not None:
             size = re.match(r'(\d+)x(\d+)', geometry)
             if size and int(size.group(1)) < root.winfo_reqwidth():
                 root.geometry('%dx%s' % (root.winfo_reqwidth(), size.group(2)))
+            self._mark_saved()  # the start counts as saved
             self.render_status()
             root.protocol('WM_DELETE_WINDOW', self._main_window_closed)
             if root.tk.call('tk', 'windowingsystem') == 'aqua':
@@ -447,6 +451,7 @@ if tk is not None:
             self._recent_start = file_menu.index(tk.END) + 1
             self._recent_items = 0
             file_menu.add_separator()
+            file_menu.add_command(label=tr('Konfiguration bearbeiten…'), command=self.show_config)
             file_menu.add_command(label=tr('Datenbasen…'), accelerator=label + '+D',
                                   command=self.configure_databases)
             file_menu.add_command(label=tr('CAN-Traces…'), accelerator=label + '+O', command=self.configure_traces)
@@ -1046,10 +1051,10 @@ if tk is not None:
             rows.extend((tr('Hinweis'), error, 'error') for error in self.errors)
             self.status_rows = rows
             self._draw_status()
-            title = 'CANtrix'
-            if self.config_path:
-                title += ' – ' + os.path.basename(self.config_path)
-            self.root.title(title)
+            self._update_title()
+            if self._config_open():
+                self.config_window.panels.refresh()
+                self.config_window.sources.refresh()
 
         def _connection_status(self, text):
             """Connection status of the recording (from the Recorder), shown in the status overview."""
@@ -1070,22 +1075,20 @@ if tk is not None:
         # ------------------------------------------------------------ database and trace
 
         def configure_databases(self):
-            """Menu 'Datenbasen…' (Cmd/Ctrl+D): window to add, change and remove the databases."""
-            if self.database_config is not None and self.database_config.window.winfo_exists():
-                self.database_config.window.deiconify()
-                self.database_config.window.lift()
-                self.trixie.say('Datenbasen-Fenster wieder da. Ich suche die Bits!')
-                return
-            self.database_config = DatabaseConfigWindow(
-                self.root, self.database_entries, self.set_databases,
-                channels=lambda: trace_channels(self.trace['frames']) if self.trace else [],
-                info=self._database_info, attach_menu=self.attach_menu,
-                initial_dir=self._initial_dir(self.database_path))
-            self.trixie.say('Datenbasen-Fenster geöffnet. Wer findet die meisten Signale?')
+            """Menu 'Datenbasen…' (Cmd/Ctrl+D): configuration window with the databases."""
+            self.show_config('databases')
+            self.trixie.say('Datenbasen geöffnet. Wer findet die meisten Signale?')
 
-        def _database_window(self):
-            window = self.database_config
-            return window if window is not None and window.window.winfo_exists() else None
+        def show_config(self, tab=None):
+            """Window "Konfiguration" (CAN_ConfigWindow.py), optionally with one of its tabs."""
+            if self._config_open():
+                self.config_window.show(tab)
+                return
+            self.config_window = ConfigWindow(self, tab or 'databases')
+
+        def _config_open(self):
+            window = self.config_window
+            return window is not None and window.exists()
 
         def set_databases(self, entries):
             """New list of databases (database window, configuration, command line): read and use them."""
@@ -1099,20 +1102,9 @@ if tk is not None:
                 self.take_over({'database': None})
 
         def configure_traces(self):
-            """Menu 'CAN-Traces…' (Cmd/Ctrl+O): window to add, change and remove the traces."""
-            if self._trace_window() is not None:
-                self.trace_config.window.deiconify()
-                self.trace_config.window.lift()
-                self.trixie.say('Trace-Auswahl wieder geöffnet. Auf zur Zeitreise!')
-                return
-            self.trace_config = TraceConfigWindow(self.root, self.trace_entries, self.set_traces,
-                                                  info=self._trace_info, attach_menu=self.attach_menu,
-                                                  initial_dir=self._initial_dir(self.trace_path))
+            """Menu 'CAN-Traces…' (Cmd/Ctrl+O): configuration window with the traces."""
+            self.show_config('traces')
             self.trixie.say('Trace-Auswahl geöffnet. Mal sehen, was die Botschaften erzählen.')
-
-        def _trace_window(self):
-            window = self.trace_config
-            return window if window is not None and window.window.winfo_exists() else None
 
         def set_traces(self, entries):
             """New list of traces (trace window, configuration, command line): read, combine and use them."""
@@ -1148,6 +1140,52 @@ if tk is not None:
                 for key in sorted(set(self.panels) - before, key=panel_number):
                     self.open_window(key)
             self.load_files({'panel': new}, show)
+
+        def remove_panel(self, key):
+            """Take a panel out of the configuration (configuration window); its window is closed first.
+            False if the window stays open."""
+            if key in self.windows and not self.close_window(key):
+                return False
+            self.panels.pop(key, None)
+            self._assign_master()
+            self.render_status()
+            return True
+
+        def panel_rows(self):
+            """Panels of the configuration for the configuration window: (key, path, content, window open)."""
+            return [(key, self.panels[key]['path'], tr('%s · %s Elemente') % (
+                self.panels[key]['title'], de_int(len(self.panels[key]['controls']))), key in self.windows)
+                    for key in self.panel_keys()]
+
+        def source_rows(self):
+            """Inputs of the live recording for the configuration window: (title, current setting, dialog)."""
+            connection = self.recorder_connection()
+            interface = connection['interface']
+            recorder = tr(RECORDER_INTERFACES[interface])
+            if interface == 'obdlink':
+                recorder += ' · ' + (connection['port'] or tr('kein Port'))
+            elif interface != 'none':
+                recorder += ' · %s kBit/s' % de_int(connection['bitrate'] // 1000)
+                if connection['fd']:
+                    recorder += ' · CAN FD %g MBit/s' % (connection['data_bitrate'] / 1e6)
+            not_set = tr('Nicht eingerichtet')
+            vector_io = self.vector_io
+            vector_text = (tr('%s · Seriennummer %s · %s Ein-/Ausgänge') % (
+                vector_io['model'], vector_io['serial'], len(vector_io['pins'])) if vector_io else not_set)
+            shelly = self.shelly
+            shelly_text = tr('%s · %s Eingänge') % (shelly['host'], len(shelly['pins'])) if shelly else not_set
+            viewer = self._viewer()
+            if viewer is None:
+                debugger = tr('Einstellungen im Trace Viewer')
+            else:
+                settings = viewer.debugger_settings
+                count = len(debugger_variable_names(settings))
+                debugger = ('%s:%s · ' % (settings['host'], settings['port'])
+                            + (tr('%s Variablen') % count if count else tr('Keine Variablen')))
+            return [('CAN-Interface', recorder, self.configure_recorder),
+                    ('Vector I/O', vector_text, self.configure_vector_io),
+                    ('Shelly The Pill', shelly_text, self.configure_shelly),
+                    ('TRACE32', debugger, self.configure_debugger)]
 
         def show_window(self, key):
             """Menu and icons: open a window. Panel Viewer: loaded panels without a window open again, otherwise
@@ -1243,6 +1281,7 @@ if tk is not None:
             self._update_progress()
             if not self.loading:
                 self.root.configure(cursor='')
+            self._update_title()  # e.g. BLE variables or a setting changed without a new status
             self._poll_job = self.root.after(60, self.poll_results)
 
         def take_over(self, fresh):
@@ -1279,10 +1318,8 @@ if tk is not None:
                 elif self.channel not in channels:
                     self.channel = None
             self.render_status()
-            if self._database_window() is not None:
-                self._database_window().update_info()
-            if self._trace_window() is not None:
-                self._trace_window().update_info()
+            if self._config_open():
+                self.config_window.update_info()
             if not fresh:
                 self._update_recording_buttons()
                 return
@@ -1336,7 +1373,7 @@ if tk is not None:
             settings = state.get('settings') if isinstance(state.get('settings'), dict) else None
             docked = self.docked.get()
             if docked:  # a pane in the main window
-                window = self._new_pane(key, window_title(key), lambda key=key: self.close_window(key, forget=True),
+                window = self._new_pane(key, window_title(key), lambda key=key: self.close_window(key),
                                         state.get('dock')).body
             else:
                 window = tk.Toplevel(self.root)
@@ -1438,7 +1475,9 @@ if tk is not None:
             self.trixie.comment('window', window_title(key))
             if is_panel_key(key) and self._viewer() is not None and app is self._master():
                 app.set_cursor(self._viewer().cursor_time)
-            window.protocol('WM_DELETE_WINDOW', lambda key=key: self.close_window(key, forget=True))
+            if is_panel_key(key) and self._config_open():
+                self.config_window.panels.refresh()
+            window.protocol('WM_DELETE_WINDOW', lambda key=key: self.close_window(key))
             window.bind('<Destroy>', lambda event, key=key, window=window: self._on_destroy(event, key, window))
 
         def _usbtingo_bus(self):
@@ -1887,6 +1926,8 @@ if tk is not None:
                     if not self._panel_apps():
                         self._reset_position()
                     self._time_changed()  # without a Panel Viewer the main window keeps the time itself
+                    if self._config_open():
+                        self.config_window.panels.refresh()
                 self._update_recording_buttons()
             except tk.TclError:  # the main window is being closed
                 pass
@@ -2142,8 +2183,8 @@ if tk is not None:
                 return
             set_language(code, self.root)
             self.render_status()
-            apps = [app for _, app in self.windows.values()] + [self.plugin_config, self.info, self.about,
-                                                                 self.database_config, self.trace_config] + self.plugin_runs
+            apps = [app for _, app in self.windows.values()] + [self.config_window, self.info,
+                                                                 self.about] + self.plugin_runs
             for app in apps:
                 update = getattr(app, 'language_changed', None)
                 if update is not None:
@@ -2152,9 +2193,9 @@ if tk is not None:
                     except tk.TclError:  # window already closed
                         pass
 
-        def close_window(self, key, forget=False):
-            """Close a child window and remember its window settings for the next time it is opened.
-            forget: the user closed a Panel Viewer, so its panel leaves the configuration."""
+        def close_window(self, key):
+            """Close a child window and remember its window settings for the next time it is opened. A panel
+            stays in the configuration (remove_panel takes it out)."""
             window, app = self.windows[key]
             # A docked viewer is hosted by a DockFrame inside a FloatingPane.  Keep a
             # reference to the pane while closing it: destroying the DockFrame only
@@ -2169,9 +2210,6 @@ if tk is not None:
             del self.windows[key]
             if key == 'generator':
                 self.generator_entries = app.collect_entries()
-            if forget and is_panel_key(key):
-                self.panels.pop(key, None)
-                self.render_status()
             self._window_closed(key)
             self._remember_window(key, app)
             if getattr(window, 'docked', False):
@@ -2272,6 +2310,9 @@ if tk is not None:
                 if key in VIEWER_KEYS:
                     state['view'] = app.engine.collect_view()
                 windows[saved_key] = state
+            for key, saved_key in positions.items():  # a panel without a window stays in the configuration
+                if key not in self.windows:
+                    windows[saved_key] = {'open': False}
             vector_io = dict(self.vector_io) if self.vector_io else None
             if vector_io and vector_io.get('database'):
                 vector_io['database'] = rel(vector_io['database'])
@@ -2287,6 +2328,56 @@ if tk is not None:
                     'traces': rel_entries(self.trace_entries),
                     'trace': rel(self.trace_entries[0]['path']) if self.trace_entries else None, 'panel': rel(self.panel_path),
                     'panels': [rel(self.panels[key]['path']) for key in self.panel_keys()], 'generator': generator, 'channel': self.channel, 'windows': windows, 'plugins': self.plugins}
+
+        def _config_content(self):
+            """What belongs to the configuration and is changed by the user (not window places): to see
+            unsaved changes."""
+            content = {'databases': self.database_entries, 'traces': self.trace_entries,
+                       'panels': [self.panels[key]['path'] for key in self.panel_keys()], 'plugins': self.plugins,
+                       'channel': self.channel, 'vector_io': self.vector_io, 'shelly': self.shelly,
+                       'ble_variables': self.ble_variables}
+            return json.dumps(content, sort_keys=True, default=str)
+
+        def _mark_saved(self):
+            """The configuration as it is now counts as saved (after loading, saving or starting a new one)."""
+            self._saved_config = self._config_content()
+            self._update_title()
+
+        def config_changed(self):
+            """True when the configuration has changes that are not saved in its file."""
+            return self._saved_config is not None and self._config_content() != self._saved_config
+
+        def config_title(self):
+            """Name of the configuration file ('Neue Konfiguration' without one), with * for unsaved changes."""
+            name = os.path.basename(self.config_path) if self.config_path else tr('Neue Konfiguration')
+            return name + (' *' if self.config_changed() else '')
+
+        def _update_title(self):
+            if self.config_path:
+                title = 'CANtrix – ' + self.config_title()
+            else:
+                title = 'CANtrix' + (' *' if self.config_changed() else '')
+            if title != self._title:
+                self._title = title
+                self.root.title(title)
+            if self._config_open():
+                self.config_window.set_title(self.config_title())
+
+        def _confirm_unsaved(self):
+            """Before a new or loaded configuration and before quitting: offer to save changes. False if the
+            user cancelled (or saving did not happen)."""
+            if not self.config_changed():
+                return True
+            name = os.path.basename(self.config_path) if self.config_path else tr('Neue Konfiguration')
+            answer = messagebox.askyesnocancel(
+                'CANtrix', tr('Die Konfiguration „%s“ wurde geändert.\n\nÄnderungen speichern?') % name,
+                parent=self.root)
+            if answer is None:
+                return False
+            if answer:
+                self.save_config()
+                return not self.config_changed()
+            return True
 
         def save_config(self):
             if self.config_path:
@@ -2314,6 +2405,7 @@ if tk is not None:
             self.config_path = path
             self.settings.pop('plugins', None)  # old place of the plugins, now in the configuration
             self.remember_config(path)
+            self._mark_saved()
             self.render_status()
             set_text(self.status_var, 'Konfiguration gespeichert: %s', os.path.basename(path))
             self.trixie.comment('config_saved')
@@ -2366,7 +2458,7 @@ if tk is not None:
 
         def new_config(self):
             """Start empty: close the child windows and forget database, trace and configuration file."""
-            if not self.close_windows():  # a window asks about unsaved changes
+            if not self._confirm_unsaved() or not self.close_windows():  # unsaved changes: the user cancelled
                 return
             self._config_generation += 1
             for kind in self._load_ids:  # results of files still being read are ignored
@@ -2385,14 +2477,13 @@ if tk is not None:
             self.ble_values = {}
             self.ble_pending.clear()
             self.trace_entries = []
-            if self._database_window() is not None:
-                self._database_window().reload([])
-            if self._trace_window() is not None:
-                self._trace_window().reload([])
             self.errors = []
             self.config_path = None
             self.channel = None
             self.use_plugins([])
+            if self._config_open():
+                self.config_window.reload()
+            self._mark_saved()
             self._play_engaged = False
             set_text(self.status_var, 'Neue Konfiguration')
             self._update_recording_buttons()
@@ -2520,41 +2611,19 @@ if tk is not None:
             self.about = AboutWindow(self.root)
 
         def configure_plugins(self):
-            if self.plugin_config is not None and self.plugin_config.window.winfo_exists():
-                self.plugin_config.window.deiconify()
-                self.plugin_config.window.lift()
-                return
-            self.plugin_config = PluginConfigWindow(self.root, self.plugins, self.set_plugins, self.attach_menu)
+            self.show_config('plugins')
 
         def use_plugins(self, plugins):
-            """Plugins of a new or loaded configuration (menu, status and an open plugin window)."""
+            """Plugins of a new or loaded configuration (menu and status)."""
             self.plugins = normalize_plugins(plugins)
             self.update_plugin_menu()
             self.render_status()
-            if self.plugin_config is not None and self.plugin_config.window.winfo_exists():
-                self.plugin_config.reload(self.plugins)
 
         def set_plugins(self, plugins):
-            """Changed in the plugin window: stored in the open configuration file right away."""
+            """Changed in the configuration window: used right away, saved with the configuration."""
             self.plugins = normalize_plugins(plugins)
             self.update_plugin_menu()
             self.render_status()
-            if not self.config_path:
-                set_text(self.status_var, 'Plugins geändert – mit „Konfiguration speichern unter…“ sichern')
-                return
-            try:
-                with open(self.config_path, encoding='utf-8') as handle:
-                    config = json.load(handle)
-                if not isinstance(config, dict) or config.get('format') not in CONFIG_FORMATS:
-                    raise ValueError(tr('Die Datei ist keine CANtrix-Konfiguration.'))
-                config['plugins'] = self.plugins
-                with open(self.config_path, 'w', encoding='utf-8') as handle:
-                    json.dump(config, handle, indent=2)
-            except (OSError, ValueError) as error:
-                messagebox.showerror('CANtrix', tr('Plugins konnten nicht in der Konfiguration gespeichert '
-                                                        'werden:\n%s') % error, parent=self.root)
-                return
-            set_text(self.status_var, 'Plugins gespeichert in %s', os.path.basename(self.config_path))
 
         def run_plugin(self, plugin):
             if not os.path.isfile(script_path(plugin)):
@@ -2703,7 +2772,7 @@ if tk is not None:
             databases = config_databases(config, base)
             traces = config_traces(config, base)
             panel_paths = [resolve_path(item, base) for item in config_panels(config)]
-            if not self.close_windows():  # a window asks about unsaved changes
+            if not self._confirm_unsaved() or not self.close_windows():  # unsaved changes: the user cancelled
                 return
             self.vector_io, databases = self._restore_vector_io(config.get('vector_io'), base, databases, config_name(path))
             self._stop_shelly()
@@ -2719,16 +2788,15 @@ if tk is not None:
             self.generator_entries = normalize_entries(config.get('generator'))
             self.database_entries = databases
             self.trace_entries = traces
-            if self._database_window() is not None:
-                self._database_window().reload(databases)
-            if self._trace_window() is not None:
-                self._trace_window().reload(traces)
             self.errors = []
             self.config_path = path
             self.remember_config(path)
             channel = config.get('channel')
             self.channel = str(channel) if isinstance(channel, (str, int)) and str(channel) else None
             self.use_plugins(config.get('plugins'))
+            if self._config_open():
+                self.config_window.reload()
+            self._saved_config = None  # unchanged until the files were read (then _mark_saved)
             self._config_generation += 1
             generation = self._config_generation
 
@@ -2760,9 +2828,11 @@ if tk is not None:
                     state = windows.get(key)
                     if not is_panel_key(key) and isinstance(state, dict) and state.get('open'):
                         self.open_window(key, state)
-                for index, key in enumerate(self.panel_keys()):  # every loaded panel gets its window
+                for index, key in enumerate(self.panel_keys()):  # a panel gets its window unless saved as closed
                     state = windows.get(panel_key(index))
-                    self.open_window(key, state if isinstance(state, dict) else None)
+                    if not isinstance(state, dict) or state.get('open') is not False:
+                        self.open_window(key, state if isinstance(state, dict) else None)
+                self._mark_saved()  # what was read (e.g. the channel chosen for the trace) is the saved state
                 if not panel_paths and isinstance(windows.get('panel_viewer'), dict) \
                         and windows['panel_viewer'].get('open'):
                     self.open_window('panel_viewer', windows['panel_viewer'])  # an empty Panel Viewer
@@ -2795,7 +2865,7 @@ if tk is not None:
                     self._remember_pane('status', self.status_host)
             except tk.TclError:
                 pass
-            if not self.close_windows():
+            if not self._confirm_unsaved() or not self.close_windows():
                 return
             for run in self.plugin_runs:  # running plugins end with the analyser
                 run.stop()

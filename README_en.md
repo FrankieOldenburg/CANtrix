@@ -76,7 +76,7 @@ Databases, CAN traces and panel are opened only in the main window, through the 
 
 The menus:
 
-- **File:** new, load and save configuration, the recently used configurations, and databases, CAN traces and panel.
+- **File:** new, load and save configuration, the recently used configurations, "Edit configuration…" (window "Configuration"), and databases, CAN traces and panel.
 - **View:** main window, Database Editor (Cmd/Ctrl+1), Trace Viewer (Cmd/Ctrl+2), Graph Viewer (Cmd/Ctrl+3), Panel Viewer (Cmd/Ctrl+4), plus "Docked view" and "Move to menu bar" or "Move to system tray".
 - **Tools:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) and Oscilloscope (Cmd/Ctrl+8).
 - **Measurement:** Start and Stop (like the toggle in the header), the data source Trace or Live, and "Select CAN channel…".
@@ -86,7 +86,7 @@ The menus:
 The icons below "CANtrix" in the header:
 
 - The first three create a new configuration, load a configuration and save it (without a loaded configuration you are asked for a file name).
-- The next three open the windows "Databases" and "CAN traces" and a panel.
+- The next three open the window "Configuration" at the databases or the CAN traces, and a panel.
 - The icons to their right open Database Editor, Trace Viewer (table), Graph Viewer (graph), Panel Viewer, Generator, Logic Analyzer, BLE Monitor, and Oscilloscope.
 - Next comes the Start/Stop toggle (at rest the triangle to start; while recording or playing the highlighted square to stop) and the data source toggle: it shows the active source, Trace (page) or Live (radio waves, highlighted); next to it "Trace" or "Live" is shown; a click switches to the other one. An icon that cannot be used stays grey.
 - On the right are the time slider, time, speed and the checkbox "Follow the Trace Viewer cursor".
@@ -95,7 +95,7 @@ The icons below "CANtrix" in the header:
 
 ### Databases
 
-A configuration can contain several databases. "File > Databases…" (Cmd/Ctrl+D) or the icon in the header opens the window "Databases": the list with file, CAN channel, contents (number of messages and signals) and path at the top, the form below.
+A configuration can contain several databases. "File > Databases…" (Cmd/Ctrl+D) or the icon in the header opens the tab "Databases" of the window "Configuration": the list with file, CAN channel, contents (number of messages and signals) and path at the top, the form below.
 
 - "Choose…" adds one or more files as new databases; they get the CAN channel chosen in the form.
 - To change one, click its row, change file or CAN channel and choose "Apply"; "Remove" takes it out of the list, "New" clears the form.
@@ -105,7 +105,7 @@ A configuration can contain several databases. "File > Databases…" (Cmd/Ctrl+D
 
 ### CAN traces
 
-A configuration can contain several CAN traces, which are treated as one single trace after loading. "File > CAN traces…" (Cmd/Ctrl+O) or the icon in the header opens the window "CAN traces", built like the window "Databases": the list with file, contents (frames, start time, beginning in the combined trace) and path at the top, the form with file, "Choose…" (also several files), New, Add/Apply, Remove below.
+A configuration can contain several CAN traces, which are treated as one single trace after loading. "File > CAN traces…" (Cmd/Ctrl+O) or the icon in the header opens the tab "CAN traces" of the window "Configuration", built like the databases: the list with file, contents (frames, start time, beginning in the combined trace) and path at the top, the form with file, "Choose…" (also several files), New, Add/Apply, Remove below.
 
 - Traces with a start time (e.g. the `date` line in ASC) are aligned by the absolute time: the earliest one begins at 0 s, the others accordingly later. This fits consecutive recordings as well as simultaneous ones from different buses; the order in the list does not matter then.
 - A trace without a start time (e.g. SLCAN) follows the end of the previous one in the list.
@@ -116,6 +116,15 @@ A configuration can contain several CAN traces, which are treated as one single 
 ### Configurations
 
 The menu "File" saves database, trace, panel, plugins and window settings as a configuration (`.canconfig`) and loads them again. "New configuration" starts empty. The last 5 configurations are listed directly in the menu "File".
+
+"File > Edit configuration…" opens the window "Configuration" with the tabs:
+
+- **Databases** and **CAN traces** (see above).
+- **Panels:** all panels of the configuration, also those without an open window (column "Window": Open/Closed). "Add…" loads more panels, "Open window" (or a double click) shows a panel, "Remove" takes it out of the configuration. A closed panel window stays in the configuration and is not opened when loading.
+- **Plugins** (see chapter “Plugins”).
+- **Sources:** the inputs of the live recording (CAN interface, Vector I/O, Shelly The Pill, TRACE32) with their current setting; "Configure…" opens the respective dialog. The CAN interface applies to all configurations, the others belong to the configuration.
+
+All changes apply right away; they go into the file only with "Save configuration" (also a button in the window). While there are unsaved changes, the window title shows a `*`; before "New configuration", loading another configuration and quitting, CANtrix asks whether to save them. Window sizes and positions do not count as changes.
 
 ### Database Editor
 
@@ -308,7 +317,7 @@ When a value changes, a row is created (green, "T32" in the column ID, the value
 
 Clicking a panel button (e.g. "config") opens the panels it refers to, each in its own Panel Viewer window. The files are looked up in the folder of the panel with the button. A panel that is already open is brought to the front.
 
-Several panels can be open at the same time (multiple selection in the file dialog, or "Open panel…" several times): each gets its own Panel Viewer window and is saved in the configuration. All panels show the same time; the time slider, Start/Stop and cursor following belong to the first open panel. Closing a panel window removes its panel from the configuration. On the command line `-p` can be given several times.
+Several panels can be open at the same time (multiple selection in the file dialog, or "Open panel…" several times): each gets its own Panel Viewer window and is saved in the configuration. All panels show the same time; the time slider, Start/Stop and cursor following belong to the first open panel. Closing a panel window keeps its panel in the configuration; it is taken out in the window "Configuration" (tab "Panels"). On the command line `-p` can be given several times.
 
 - with the time slider in the main window (the time is next to it),
 - with "Start" and "Stop" in the main window (state "Trace"; the speed (0.5× to 1000× or ∞ = infinite, jumps straight to the end; default 100×) is next to it in the main window, the space bar also starts and stops; playing always begins at the start of the trace),
@@ -553,7 +562,7 @@ Plugins are Python scripts. They can be in the folder `Plugins` (also in subfold
 
 ### Setup
 
-In "Plugins > Configure plugins…" you choose a script and give it a name. Optionally arguments can be given (e.g. `--serve`).
+In "Plugins > Configure plugins…" (tab "Plugins" of the window "Configuration") you choose a script and give it a name. Optionally arguments can be given (e.g. `--serve`).
 
 The **mode** determines what the script gets:
 
@@ -563,7 +572,7 @@ The **mode** determines what the script gets:
 
 ### Plugins and configurations
 
-Plugins belong to their configuration (`.canconfig`), so every configuration has its own plugins. Changes are saved in the open configuration right away. The plugins of the current configuration are listed in the menu "Plugins" and in the status window.
+Plugins belong to their configuration (`.canconfig`), so every configuration has its own plugins. Changes apply right away and are stored in the file with "Save configuration". The plugins of the current configuration are listed in the menu "Plugins" and in the status window.
 
 ### Running
 
