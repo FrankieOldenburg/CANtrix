@@ -75,6 +75,14 @@ if errorlevel 1 (
 )
 echo.
 
+rem Beispiele (Demo-Dateien, OBD-Plugin, Demo-Konfiguration), nur versionierte Dateien;
+rem die exe kopiert sie beim ersten Start in ihren Arbeitsordner (CAN_Workspace.py).
+%PYTHON% "%PROJECT%\Sourcen\CAN_Workspace.py" --stage "%PROJECT%\build\Beispiele"
+if errorlevel 1 (
+    echo Die Beispiele konnten nicht zusammengestellt werden.
+    goto :fail
+)
+
 echo Die exe wird erstellt ^(das dauert einige Minuten^) ...
 if exist "%PROJECT%\build\pyinstaller" rmdir /s /q "%PROJECT%\build\pyinstaller"
 %PYTHON% -m PyInstaller --noconfirm --clean --onefile --windowed ^
@@ -90,6 +98,8 @@ if exist "%PROJECT%\build\pyinstaller" rmdir /s /q "%PROJECT%\build\pyinstaller"
     --add-data "%PROJECT%\Bilder\CANtrix-Hintergrund.png;Bilder" ^
     --add-data "%PROJECT%\Bilder\Trixie-CANtrix.png;Bilder" ^
     --add-data "%PROJECT%\Bilder\Trixie.png;Bilder" ^
+    --add-data "%PROJECT%\Bilder\Vector-IO-Uebersicht.png;Bilder" ^
+    --add-data "%PROJECT%\build\Beispiele;Beispiele" ^
     --distpath "%PROJECT%\dist" ^
     --workpath "%PROJECT%\build\pyinstaller" ^
     --specpath "%PROJECT%\build" ^

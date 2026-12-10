@@ -1088,8 +1088,8 @@ if tk is not None:
         def import_capl(self):
             """Button "Aus CAPL (*.can)…": rules from the writeLineEx outputs of a CAPL program."""
             from CAN_CaplImport import CaplImportDialog, decode_capl
-            from CAN_Common import program_dir
-            folder = self.settings.get('capl_folder') or os.path.join(program_dir(), 'Nodes')
+            from CAN_Common import workspace_dir
+            folder = self.settings.get('capl_folder') or os.path.join(workspace_dir(), 'Nodes')
             if not os.path.isdir(folder):
                 folder = self._folder()
             path = filedialog.askopenfilename(

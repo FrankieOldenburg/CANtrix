@@ -66,6 +66,13 @@ else
 fi
 echo
 
+# Beispiele (Demo-Datenbasen, -Traces, -Panels, OBD-Plugin, Demo-Konfiguration): nur versionierte Dateien.
+# Die App kopiert sie beim ersten Start in ihren Arbeitsordner (CAN_Workspace.py).
+if ! python3 "$PROJECT/Sourcen/CAN_Workspace.py" --stage "$PROJECT/build/Beispiele"; then
+    echo "Die Beispiele konnten nicht zusammengestellt werden."
+    pause_and_exit 1
+fi
+
 echo "Die App wird erstellt (das dauert einige Minuten) ..."
 rm -rf "$PROJECT/build/pyinstaller" "$PROJECT/dist/CANtrix.app"
 if ! python3 -m PyInstaller --noconfirm --clean --windowed \
@@ -81,6 +88,8 @@ if ! python3 -m PyInstaller --noconfirm --clean --windowed \
     --add-data "$PROJECT/Bilder/CANtrix-Hintergrund.png:Bilder" \
     --add-data "$PROJECT/Bilder/Trixie-CANtrix.png:Bilder" \
     --add-data "$PROJECT/Bilder/Trixie.png:Bilder" \
+    --add-data "$PROJECT/Bilder/Vector-IO-Uebersicht.png:Bilder" \
+    --add-data "$PROJECT/build/Beispiele:Beispiele" \
     --distpath "$PROJECT/dist" \
     --workpath "$PROJECT/build/pyinstaller" \
     --specpath "$PROJECT/build" \

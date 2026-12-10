@@ -74,6 +74,12 @@ if ! TMP="$(mktemp -d)"; then
 fi
 trap 'rm -rf "$TMP"' EXIT
 
+# Beispiele für die App (nur versionierte Dateien), siehe CAN_Workspace.py.
+if ! python3 "$PROJECT/Sourcen/CAN_Workspace.py" --stage "$TMP/Beispiele"; then
+    echo "Die Beispiele konnten nicht zusammengestellt werden."
+    pause_and_exit 1
+fi
+
 echo "Die App wird erstellt (das dauert einige Minuten) ..."
 if ! python3 -m PyInstaller --noconfirm --clean --windowed \
     --name CANtrix \
@@ -88,6 +94,8 @@ if ! python3 -m PyInstaller --noconfirm --clean --windowed \
     --add-data "$PROJECT/Bilder/CANtrix-Hintergrund.png:Bilder" \
     --add-data "$PROJECT/Bilder/Trixie-CANtrix.png:Bilder" \
     --add-data "$PROJECT/Bilder/Trixie.png:Bilder" \
+    --add-data "$PROJECT/Bilder/Vector-IO-Uebersicht.png:Bilder" \
+    --add-data "$TMP/Beispiele:Beispiele" \
     --distpath "$TMP/dist" \
     --workpath "$TMP/build" \
     --specpath "$TMP" \

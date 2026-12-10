@@ -122,15 +122,72 @@ def resource_dir():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def program_dir():
-    """Folder of the user's files (Database, Traces, Panel, Plugins, configurations): the project folder, in
-    the executable the folder next to it (on macOS next to the .app)."""
+WORKSPACE_ENV = 'CANTRIX_WORKSPACE'  # environment variable that overrides the work folder (tests, portable use)
+WORKSPACE_NAME = 'CANtrix'  # name of the default work folder in the documents folder
+_workspace = []  # (path, kind) once determined: every module uses the same folder for the whole run
+
+
+def program_location():
+    """Folder that holds the executable (on macOS the folder holding the .app), or None from the sources."""
     if not is_frozen():
-        return resource_dir()
+        return None
     path = os.path.dirname(os.path.abspath(sys.executable))
     if sys.platform == 'darwin' and path.endswith(os.path.join('.app', 'Contents', 'MacOS')):
         path = os.path.dirname(os.path.dirname(os.path.dirname(path)))
     return path
+
+
+def documents_dir():
+    """The user's documents folder (Windows: also when it was moved, e.g. to OneDrive)."""
+    if sys.platform == 'win32':
+        try:
+            import ctypes
+            buffer = ctypes.create_unicode_buffer(260)
+            if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buffer) == 0 and buffer.value:  # CSIDL_PERSONAL
+                return buffer.value
+        except (AttributeError, OSError):
+            pass
+    return os.path.join(os.path.expanduser('~'), 'Documents')
+
+
+def default_workspace():
+    """Work folder without a choice of the user: documents folder/CANtrix."""
+    return os.path.join(documents_dir(), WORKSPACE_NAME)
+
+
+def is_portable(folder):
+    """True for a folder next to the program that already holds the user's files (CANtrix.zip, own build in the
+    project folder) and may be written. Not in /Applications or after macOS moved a downloaded app to a
+    read-only place (app translocation): there is no Database folder there."""
+    return bool(folder) and os.path.isdir(os.path.join(folder, 'Database')) and os.access(folder, os.W_OK)
+
+
+def workspace_info():
+    """(folder, kind) of the user's files (Database, Traces, Panel, Plugins, Nodes, configurations).
+
+    kind: 'env' (CANTRIX_WORKSPACE), 'chosen' ('workspace' in ~/.cantrix.json), 'project' (run from the sources:
+    the project folder), 'portable' (executable next to a folder with Database), 'default' (documents/CANtrix).
+    Determined once per run; a new choice applies after a restart."""
+    if _workspace:
+        return _workspace[0]
+    path, kind = os.environ.get(WORKSPACE_ENV), 'env'
+    if not path:
+        chosen = load_settings(os.path.join(os.path.expanduser('~'), '.cantrix.json')).get('workspace')
+        path, kind = (chosen, 'chosen') if isinstance(chosen, str) and chosen else (None, None)
+    if not path and not is_frozen():
+        path, kind = resource_dir(), 'project'
+    if not path and is_portable(program_location()):
+        path, kind = program_location(), 'portable'
+    if not path:
+        path, kind = default_workspace(), 'default'
+    _workspace.append((os.path.abspath(os.path.expanduser(path)), kind))
+    return _workspace[0]
+
+
+def workspace_dir():
+    """Folder of the user's files (see workspace_info): from the sources the project folder, in the executable
+    documents/CANtrix (or the folder next to it, if it holds the user's files)."""
+    return workspace_info()[0]
 
 
 def load_settings(path):

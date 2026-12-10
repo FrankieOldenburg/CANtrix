@@ -88,6 +88,13 @@ if errorlevel 1 (
 )
 set "WORKDIR=%TEMPDIR%"
 
+rem Beispiele fuer die exe, nur versionierte Dateien (CAN_Workspace.py).
+%PYTHON% "%PROJECT%\Sourcen\CAN_Workspace.py" --stage "%WORKDIR%\Beispiele"
+if errorlevel 1 (
+    echo Die Beispiele konnten nicht zusammengestellt werden.
+    goto :fail
+)
+
 echo Die exe wird erstellt ^(das dauert einige Minuten^) ...
 %PYTHON% -m PyInstaller --noconfirm --clean --onefile --windowed ^
     --name CANtrix ^
@@ -102,6 +109,8 @@ echo Die exe wird erstellt ^(das dauert einige Minuten^) ...
     --add-data "%PROJECT%\Bilder\CANtrix-Hintergrund.png;Bilder" ^
     --add-data "%PROJECT%\Bilder\Trixie-CANtrix.png;Bilder" ^
     --add-data "%PROJECT%\Bilder\Trixie.png;Bilder" ^
+    --add-data "%PROJECT%\Bilder\Vector-IO-Uebersicht.png;Bilder" ^
+    --add-data "%WORKDIR%\Beispiele;Beispiele" ^
     --distpath "%WORKDIR%\dist" ^
     --workpath "%WORKDIR%\build" ^
     --specpath "%WORKDIR%" ^

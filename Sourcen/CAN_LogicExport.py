@@ -13,7 +13,7 @@ import os
 import re
 from pathlib import Path
 
-from CAN_Common import parse_dbc_environment, program_dir
+from CAN_Common import parse_dbc_environment, workspace_dir
 from CAN_DbcEditor import GENERATED_DATABASES, write_generated_dbc
 from CAN_Language import tr
 from CAN_TraceWriters import write_trace
@@ -142,7 +142,7 @@ def merge_fields(path, fields):
 
 
 def database_path(config_name='', directory=None):
-    folder = Path(directory) if directory is not None else Path(program_dir()) / 'Database' / CATEGORY
+    folder = Path(directory) if directory is not None else Path(workspace_dir()) / 'Database' / CATEGORY
     stem = GENERATED_DATABASES[CATEGORY]
     return str(folder / ('%s-%s.dbc' % (stem, config_name) if config_name else stem + '.dbc'))
 
@@ -152,7 +152,7 @@ def export(capture, selection, first, last, start, min_change=0.05, config_name=
     """Write the trace and the database; returns (trace path, database path, number of values).
     first, last: sample range; start: Unix time of sample `first`."""
     environment, fields, count = collect(capture, selection, first, last, min_change, labels)
-    folder = Path(trace_directory) if trace_directory is not None else Path(program_dir()) / 'Traces' / CATEGORY
+    folder = Path(trace_directory) if trace_directory is not None else Path(workspace_dir()) / 'Traces' / CATEGORY
     folder.mkdir(parents=True, exist_ok=True)
     stem = re.sub(r'[^\w.-]+', '_', os.path.splitext(capture.get('name') or 'logic')[0]).strip('_') or 'logic'
     stamp = datetime.datetime.fromtimestamp(start).strftime('%Y-%m-%d_%H-%M-%S')

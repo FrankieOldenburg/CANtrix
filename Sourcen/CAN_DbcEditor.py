@@ -13,7 +13,7 @@ from pathlib import Path
 from decimal import Decimal, InvalidOperation
 
 from CAN_Common import (DBC_ENV_RE, DBC_MESSAGE_RE, DBC_SIGNAL_RE, DBC_VALUE_PAIR_RE, ENV_TYPES, decode_text, ecu_names,
-                        is_big_endian, parse_dbc, parse_dbc_environment, program_dir)
+                        is_big_endian, parse_dbc, parse_dbc_environment, workspace_dir)
 
 EMPTY_DBC = b'VERSION ""\n\n\nNS_ :\n\nBS_:\n\nBU_:\n\n'
 NO_NODE = 'Vector__XXX'
@@ -834,7 +834,7 @@ def generated_category(path):
 
 
 def _save_generated(data, category, config_name, directory=None):
-    folder = Path(directory) if directory is not None else Path(program_dir()) / 'Database' / category
+    folder = Path(directory) if directory is not None else Path(workspace_dir()) / 'Database' / category
     folder.mkdir(parents=True, exist_ok=True)
     stem = GENERATED_DATABASES[category]
     path = folder / ('%s-%s.dbc' % (stem, config_name) if config_name else stem + '.dbc')

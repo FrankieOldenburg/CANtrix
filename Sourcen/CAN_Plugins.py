@@ -31,12 +31,12 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from CAN_Common import C, Theme, apply_appearance, is_frozen, program_dir
+from CAN_Common import C, Theme, apply_appearance, is_frozen, workspace_dir
 from CAN_Language import set_text, tr
 from CAN_TraceWriters import asc_line
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = program_dir()  # Projektordner (die Skripte liegen in Sourcen/), in der exe der Ordner daneben
+ROOT = workspace_dir()  # Arbeitsordner (CAN_Workspace.py): aus den Quellen der Projektordner, im Programm Dokumente/CANtrix
 PLUGINS_DIR = os.path.join(ROOT, 'Plugins')
 TRACE_PLACEHOLDER = '{trace}'
 LIVE_ARGUMENT = '--live'

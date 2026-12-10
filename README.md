@@ -84,9 +84,19 @@ Oder per Doppelklick:
 
 Optional kann eine Konfiguration übergeben werden, z. B. `"Batch\02 - start_CANtrix_Windows.bat" meine.canconfig`
 
+### Arbeitsordner
+
+Eigene Dateien (Datenbasen, Traces, Panels, CAPL-Programme, Plugins und Konfigurationen) liegen im Arbeitsordner mit den Unterordnern `Database`, `Traces`, `Panel`, `Nodes` und `Plugins`. Dort legt CANtrix auch erzeugte Dateien ab, z. B. die Datenbasen für Shelly, BLE oder TRACE32.
+
+- **Aus den Quellen gestartet** ist der Arbeitsordner der Projektordner.
+- **Als App bzw. EXE** ist es der Ordner `Dokumente/CANtrix`. Beim ersten Start legt CANtrix ihn an und kopiert die Beispiele hinein (Demo-Datenbasen, -Traces und -Panels, das Plugin „OBD Fehlerspeicher“ (`Plugins/OBD_DTC.py`) und `Demo_config.canconfig`). Vorhandene Dateien werden nie überschrieben, und gelöschte Beispiele kommen nicht von selbst wieder. Neue Beispiele einer späteren Version kommen dazu.
+- Liegt neben der App bzw. EXE schon ein Ordner `Database` (z. B. nach dem Entpacken von `CANtrix.zip`), arbeitet CANtrix in diesem Ordner.
+
+"Datei > Arbeitsordner öffnen" zeigt den Ordner im Finder bzw. Explorer, "Datei > Beispiele wiederherstellen" kopiert fehlende Beispiele erneut. Unter "Einstellungen > Arbeitsordner wählen…" lässt sich ein anderer Ordner wählen; er gilt ab dem nächsten Start.
+
 ### App und EXE bauen
 
-Die Skripte unter `Batch/03` bauen die App oder EXE für das jeweilige Betriebssystem. Unter `Batch/05` entsteht zusätzlich `CANtrix.zip`. Der macOS-Lauf baut die App lokal und holt die Windows-EXE über GitHub Actions. Dafür muss `gh` angemeldet sein. GitHub baut den gepushten Stand des Branches. Die `05`-Skripte räumen ihre temporären Arbeitsdateien beim Beenden auf.
+Die Skripte unter `Batch/03` bauen die App oder EXE für das jeweilige Betriebssystem. Unter `Batch/05` entsteht zusätzlich `CANtrix.zip`. Der macOS-Lauf baut die App lokal und holt die Windows-EXE über GitHub Actions. Dafür muss `gh` angemeldet sein. GitHub baut den gepushten Stand des Branches. Die `05`-Skripte räumen ihre temporären Arbeitsdateien beim Beenden auf. Die Beispiele kommen in die App bzw. EXE (nur Dateien, die im Git stehen), siehe „Arbeitsordner“.
 
 ## Hauptfenster und Konfiguration
 

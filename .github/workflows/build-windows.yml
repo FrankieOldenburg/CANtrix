@@ -26,6 +26,7 @@ jobs:
       - name: Build CANtrix.exe
         shell: bash
         run: |
+          python Sourcen/CAN_Workspace.py --stage build/Beispiele
           python -m PyInstaller --noconfirm --clean --onefile --windowed \
             --name CANtrix \
             --icon Bilder/CANtrix.ico \
@@ -33,10 +34,14 @@ jobs:
             --add-data "README.md;." \
             --add-data "README_en.md;." \
             --add-data "Screenshots;Screenshots" \
-            --add-data "Bilder/CANtrix-Startbildschirm.png;Bilder" \
+            --add-data "Bilder/CANtrix Automotive Analyse Splashscreen.png;Bilder" \
             --add-data "Bilder/CANtrix-Icon.png;Bilder" \
             --add-data "Bilder/CANtrix.ico;Bilder" \
             --add-data "Bilder/CANtrix-Hintergrund.png;Bilder" \
+            --add-data "Bilder/Trixie-CANtrix.png;Bilder" \
+            --add-data "Bilder/Trixie.png;Bilder" \
+            --add-data "Bilder/Vector-IO-Uebersicht.png;Bilder" \
+            --add-data "build/Beispiele;Beispiele" \
             --collect-all lauterbach.trace32.rcl \
             --collect-all can \
             --collect-all bleak \

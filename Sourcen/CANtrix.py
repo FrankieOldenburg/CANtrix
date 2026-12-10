@@ -30,7 +30,9 @@ except ImportError:
     tk = None
 
 from CAN_Common import (ask_save_path, attach_dialog, C, FloatingPane, MessageIndex, Theme, apply_appearance, draw_new_icon, draw_open_icon, draw_save_icon,
-                        icon_hue, icon_line, icon_page, initial_geometry, rounded_rect, is_dark_mode, load_settings, parse_dbc_environment, program_dir, relative_path, resolve_path, resource_dir, save_settings, set_dark_mode, window_geometry)
+                        icon_hue, icon_line, icon_page, initial_geometry, rounded_rect, is_dark_mode, load_settings, parse_dbc_environment, workspace_dir, relative_path, resolve_path, resource_dir, save_settings, set_dark_mode, window_geometry,
+                        default_workspace, workspace_info)
+from CAN_Workspace import prepare_workspace, restore_examples
 from CAN_Generator import normalize_entries
 from CAN_Info import (VERSION, AboutWindow, InfoWindow, can_self_update, check_update, download_source,
                       install_update, open_file, remove_old_updates, restart_program)
@@ -58,7 +60,7 @@ SETTINGS_PATH = os.path.join(os.path.expanduser('~'), '.cantrix.json')
 CONFIG_FORMAT = 'CANtrix'
 CONFIG_FORMATS = (CONFIG_FORMAT, 'CAN Analyzer', 'CAN Analyser')  # accept existing configurations
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = program_dir()  # Projektordner (die Skripte liegen in Sourcen/), in der exe der Ordner daneben
+ROOT = workspace_dir()  # Arbeitsordner (CAN_Workspace.py): aus den Quellen der Projektordner, im Programm Dokumente/CANtrix
 DEMO_CONFIG = os.path.join(ROOT, 'Demo_config.canconfig')  # first step "Demo-Konfiguration laden"
 TIME_SLIDER_LENGTH = 450# time bar of the Panel Viewer in the toolbar (pixels)
 MAIN_SIZE = (1260, 750)  # default size of the main window ("Status & Zusammenfassung")
@@ -477,6 +479,9 @@ if tk is not None:
             file_menu.add_command(label=tr('CAN-Traces…'), accelerator=label + '+O', command=self.configure_traces)
             file_menu.add_command(label=tr('Panel öffnen…'), accelerator=label + '+P', command=self.open_panel)
             file_menu.add_separator()
+            file_menu.add_command(label=tr('Arbeitsordner öffnen'), command=self.open_workspace)
+            file_menu.add_command(label=tr('Beispiele wiederherstellen'), command=self.restore_examples)
+            file_menu.add_separator()
             # On macOS Cmd+Q already quits through tk::mac::Quit; the label only shows it.
             file_menu.add_command(label=tr('Beenden'), accelerator=label + '+Q' if aqua else '', command=self.close)
             menubar.add_cascade(label=tr('Datei'), menu=file_menu)
@@ -537,6 +542,8 @@ if tk is not None:
                                           command=self.toggle_panel_fit)
             settings_menu.add_checkbutton(label=tr('Trixie anzeigen'), variable=self.trixie_enabled,
                                           command=self.toggle_trixie)
+            settings_menu.add_separator()
+            settings_menu.add_command(label=tr('Arbeitsordner wählen…'), command=self.choose_workspace)
             menubar.add_cascade(label=tr('Einstellungen'), menu=settings_menu)
 
             self.plugin_menu = tk.Menu(menubar, tearoff=False)
@@ -1040,6 +1047,57 @@ if tk is not None:
                 self.range_markers.append(marker)
             self.time_slider.bind('<Configure>', lambda event: self._place_markers(), add='+')
             self._update_recording_buttons()
+
+        # ------------------------------------------------------------ work folder (CAN_Workspace.py)
+
+        def open_workspace(self):
+            """Menu 'Arbeitsordner öffnen': the folder with Database, Traces, Panel, Plugins in Finder/Explorer."""
+            if os.path.isdir(ROOT):
+                open_file(ROOT)
+            else:
+                messagebox.showerror(tr('Arbeitsordner'), tr('Der Arbeitsordner fehlt: %s') % ROOT, parent=self.root)
+
+        def restore_examples(self):
+            """Menu 'Beispiele wiederherstellen': copy missing example files into the work folder; existing files
+            stay unchanged."""
+            try:
+                copied = restore_examples(ROOT)
+            except OSError as error:
+                messagebox.showerror(tr('Beispiele wiederherstellen'),
+                                     tr('Die Beispiele konnten nicht kopiert werden: %s') % error, parent=self.root)
+                return
+            if copied:
+                text = tr('%s Beispieldateien kopiert nach:\n%s') % (len(copied), ROOT)
+            elif workspace_info()[1] == 'project':
+                text = tr('Die Beispiele liegen im Projektordner:\n%s') % ROOT
+            else:
+                text = tr('Alle Beispiele sind schon vorhanden in:\n%s') % ROOT
+            messagebox.showinfo(tr('Beispiele wiederherstellen'), text, parent=self.root)
+            self.render_status()
+
+        def choose_workspace(self):
+            """Menu 'Arbeitsordner wählen…': stored as 'workspace' in ~/.cantrix.json, used from the next start
+            (all windows and plugins take ROOT when they are loaded)."""
+            path = filedialog.askdirectory(parent=self.root, title=tr('Arbeitsordner wählen'),
+                                           initialdir=ROOT if os.path.isdir(ROOT) else None, mustexist=False)
+            if not path:
+                return
+            path = os.path.abspath(path)
+            try:
+                prepare_workspace(path)
+            except OSError as error:
+                messagebox.showerror(tr('Arbeitsordner'), tr('Der Ordner kann nicht benutzt werden: %s') % error,
+                                     parent=self.root)
+                return
+            if os.path.normcase(path) == os.path.normcase(default_workspace()):
+                self.settings.pop('workspace', None)
+            else:
+                self.settings['workspace'] = path
+            save_settings(self.settings, SETTINGS_PATH)
+            if os.path.normcase(path) == os.path.normcase(ROOT):
+                return
+            messagebox.showinfo(tr('Arbeitsordner'), tr('Neuer Arbeitsordner ab dem nächsten Start:\n%s') % path,
+                                parent=self.root)
 
         def toggle_trixie(self):
             if self.trixie_enabled.get():
@@ -3585,6 +3643,11 @@ def run_gui(config_path=None, database_paths=None, trace_paths=None, panel_paths
         print(tr('Fehler: tkinter ist in dieser Python-Installation nicht verfügbar.'), file=sys.stderr)
         return 1
     remove_old_updates()
+    try:  # folder structure and examples in the work folder (first start of the program, new examples)
+        prepare_workspace(ROOT)
+        workspace_error = None
+    except OSError as error:
+        workspace_error = error
     if sys.platform == 'win32':
         import ctypes
         # Group the Python launchers and the packaged EXE under the same Windows taskbar identity.
@@ -3603,6 +3666,9 @@ def run_gui(config_path=None, database_paths=None, trace_paths=None, panel_paths
     app = AnalyserApp(root)
     root.deiconify()
     hide_splash(splash)
+    if workspace_error is not None:
+        messagebox.showerror('CANtrix', tr('Der Arbeitsordner konnte nicht angelegt werden: %s') % workspace_error,
+                             parent=root)
     if config_path:
         app.load_config(os.path.abspath(config_path))
     request = {}
