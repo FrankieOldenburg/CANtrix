@@ -20,8 +20,8 @@ try:
 except ImportError:
     tk = None
 
-from CAN_Common import (ask_save_path, C, Theme, apply_appearance, as_whole, combine_databases, decode_text, display, draw_new_icon,
-                        draw_open_icon, draw_save_icon, ecu_names, icon_hue, icon_line, initial_geometry, is_big_endian, js_str, normalize_id, ordered_unique, parse_database,
+from CAN_Common import (ask_save_path, C, Theme, apply_appearance, as_whole, combine_databases, decode_text, display, draw_delete_icon,
+                        draw_edit_icon, draw_new_icon, draw_open_icon, draw_save_icon, ecu_names, icon_hue, icon_line, initial_geometry, is_big_endian, js_str, normalize_id, ordered_unique, parse_database,
                         parse_dbc_environment, read_database_bytes, rounded_rect, signal_bit_numbers,
                         window_geometry)
 from CAN_Language import etr
@@ -128,28 +128,12 @@ def draw_new_signal_icon(canvas, color):
     _plus(canvas, 22, 22)
 
 
-def draw_edit_icon(canvas, color):
-    """Pencil."""
-    ink = icon_hue(2)
-    canvas.create_polygon(8, 22, 9, 17, 19, 7, 23, 11, 13, 21, fill=C.SURFACE, outline=ink, width=1.5,
-                          joinstyle='round', tags=('icon',))
-    canvas.create_line(17, 9, 21, 13, **icon_line(ink))
-
-
 def draw_duplicate_icon(canvas, color):
     """Two overlapping sheets."""
     canvas.create_rectangle(7, 7, 18, 19, outline=C.MUTED, width=1.5, tags=('icon',))
     canvas.create_rectangle(12, 11, 23, 23, fill=C.SURFACE, outline=icon_hue(5), width=1.5, tags=('icon',))
 
 
-def draw_delete_icon(canvas, color):
-    """Waste bin."""
-    line = icon_line(C.DANGER)
-    canvas.create_line(8, 10, 22, 10, **line)
-    canvas.create_line(12, 10, 12, 8, 18, 8, 18, 10, **line)
-    canvas.create_line(10, 10, 11, 22, 19, 22, 20, 10, **line)
-    canvas.create_line(14, 13, 14, 19, **line)
-    canvas.create_line(16, 13, 16, 19, **line)
 BUS_PADDING, BUS_GAP, BUS_MIN_NODE_WIDTH, BUS_NODE_HEIGHT = 20, 6, 56, 26
 BUS_Y = 19 + BUS_NODE_HEIGHT + 44
 BUS_LOWER_Y = BUS_Y + 44

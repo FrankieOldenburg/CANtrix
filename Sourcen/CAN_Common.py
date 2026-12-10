@@ -515,6 +515,40 @@ def icon_page(canvas, color):
     return line
 
 
+def draw_edit_icon(canvas, color):
+    """Pencil."""
+    ink = icon_hue(2)
+    canvas.create_polygon(8, 22, 9, 17, 19, 7, 23, 11, 13, 21, fill=C.SURFACE, outline=ink, width=1.5,
+                          joinstyle='round', tags=('icon',))
+    canvas.create_line(17, 9, 21, 13, **icon_line(ink))
+
+
+def draw_delete_icon(canvas, color):
+    """Waste bin."""
+    line = icon_line(C.DANGER)
+    canvas.create_line(8, 10, 22, 10, **line)
+    canvas.create_line(12, 10, 12, 8, 18, 8, 18, 10, **line)
+    canvas.create_line(10, 10, 11, 22, 19, 22, 20, 10, **line)
+    canvas.create_line(14, 13, 14, 19, **line)
+    canvas.create_line(16, 13, 16, 19, **line)
+
+
+def draw_cursor_icon(canvas, color):
+    """Two marker lines with flags: cursors A and B."""
+    for x, hue in ((11, C.DANGER), (19, C.WARNING)):
+        canvas.create_line(x, 10, x, 23, fill=hue, width=1.5, dash=(2, 2), tags=('icon',))
+        canvas.create_rectangle(x - 3, 6, x + 3, 10, fill=hue, outline=hue, tags=('icon',))
+
+
+def draw_fit_icon(canvas, color):
+    line = icon_line(icon_hue(5), 1.5)
+    canvas.create_line(8, 9, 8, 21, **line)
+    canvas.create_line(22, 9, 22, 21, **line)
+    canvas.create_line(11, 15, 19, 15, **line)
+    canvas.create_line(11, 15, 14, 12, 11, 15, 14, 18, **line)
+    canvas.create_line(19, 15, 16, 12, 19, 15, 16, 18, **line)
+
+
 def rounded_rect(canvas, x0, y0, x1, y1, radius, **options):
     """Rectangle with rounded corners on a Canvas (smoothed polygon)."""
     r = max(0, min(radius, (x1 - x0) / 2.0, (y1 - y0) / 2.0))

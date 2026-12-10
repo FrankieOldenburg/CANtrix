@@ -32,8 +32,9 @@ except ImportError:
     tk = None
 
 import CAN_Clipboard
-from CAN_Common import (ask_save_path, C, MessageIndex, Theme, apply_appearance, database_id, decode_text, initial_geometry, is_big_endian,
-                        js_number, js_str, normalize_id, parse_database, parse_dbc_environment, read_database_bytes,
+from CAN_Common import (ask_save_path, attach_dialog, C, MessageIndex, Theme, apply_appearance, database_id, decode_text,
+                        draw_cursor_icon, draw_delete_icon, draw_edit_icon, draw_fit_icon, draw_save_icon, icon_hue,
+                        icon_line, initial_geometry, is_big_endian, js_number, js_str, normalize_id, parse_database, parse_dbc_environment, read_database_bytes,
                         signal_bit_numbers, window_geometry)
 from CAN_CommentRules import CommentRulesWindow, RuleSet, read_rules, rules_path, write_rules
 from CAN_Debugger import (DebuggerDialog, T32Poller, create_watch_database, normalize_settings,
@@ -51,6 +52,58 @@ FOLLOW_PAGE_SIZE = 1000  # rows per page while recording live or playing: the ta
 LIVE_REFRESH_MS = 500  # how often the recorded frames are shown
 MAX_LIVE_FRAMES = 100000  # older frames of a recording are dropped
 TRACE_TYPES = ('.asc', '.blf', '.mf4', '.mdf', '.trc', '.log', '.txt', '.csv', '.pcap', '.pcapng', '.vsb', '.db')
+
+
+# ---- Icons of the trace and graph sections (Theme.icon_button, drawn in a 30 x 30 area)
+
+def draw_fit_y_icon(canvas, color):
+    """Like draw_fit_icon, turned upright: fit the value axis."""
+    line = icon_line(icon_hue(5), 1.5)
+    canvas.create_line(9, 8, 21, 8, **line)
+    canvas.create_line(9, 22, 21, 22, **line)
+    canvas.create_line(15, 11, 15, 19, **line)
+    canvas.create_line(15, 11, 12, 14, 15, 11, 18, 14, **line)
+    canvas.create_line(15, 19, 12, 16, 15, 19, 18, 16, **line)
+
+
+def draw_fit_all_icon(canvas, color):
+    """Four corners: fit both axes."""
+    line = icon_line(icon_hue(5), 1.5)
+    for x, y, dx, dy in ((7, 7, 1, 1), (23, 7, -1, 1), (7, 23, 1, -1), (23, 23, -1, -1)):
+        canvas.create_line(x + 5 * dx, y, x, y, x, y + 5 * dy, **line)
+    canvas.create_rectangle(12, 12, 18, 18, outline=icon_hue(5), width=1.5, tags=('icon',))
+
+
+def draw_zoom_axis_icon(axis):
+    """Magnifier with the zoomed axis (X or Y) in the lens."""
+    def draw(canvas, color):
+        blue = icon_hue(5)
+        canvas.create_oval(5, 5, 20, 20, outline=blue, width=1.5, tags=('icon',))
+        canvas.create_line(19, 19, 25, 25, **icon_line(blue, 2))
+        canvas.create_text(12.5, 12.5, text=axis, fill=C.INK, font=('Helvetica', 8, 'bold'), tags=('icon',))
+    return draw
+
+
+def draw_error_values_icon(canvas, color):
+    """Step curve over a red band: error values highlighted."""
+    canvas.create_rectangle(13, 6, 19, 24, fill=C.DANGER, outline=C.DANGER, tags=('icon',))
+    canvas.create_line(5, 20, 10, 20, 10, 10, 22, 10, 22, 17, 25, 17, **icon_line(icon_hue(5), 1.5))
+
+
+def draw_rules_icon(canvas, color):
+    """Speech bubble with text lines: comment rules."""
+    violet = icon_hue(4)
+    canvas.create_polygon(7, 7, 23, 7, 23, 19, 15, 19, 10, 24, 11, 19, 7, 19, fill=C.SURFACE, outline=violet,
+                          width=1.5, joinstyle='round', tags=('icon',))
+    canvas.create_line(10, 11, 20, 11, **icon_line(violet))
+    canvas.create_line(10, 15, 17, 15, **icon_line(violet))
+
+
+def view_text(names, index):
+    """Entry of the view selection: number, and the name when the view has one."""
+    name = names[index] if 0 <= index < len(names) else ''
+    return '%d  %s' % (index + 1, name) if name else str(index + 1)
+
 
 CHECKED, UNCHECKED = '☑', '☐'
 DASH = '—'
@@ -503,6 +556,36 @@ def load_sources(request):
 
 if tk is not None:
 
+    def ask_name(parent, title, label, value):
+        """Small modal dialog for a name; returns the stripped text or None (cancelled)."""
+        window = tk.Toplevel(parent)
+        window.title(title)
+        window.configure(background=C.APP_BG)
+        window.resizable(False, False)
+        attach_dialog(window, parent)
+        body = ttk.Frame(window, padding=16)
+        body.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(body, text=label).pack(anchor='w')
+        text = tk.StringVar(value=value)
+        entry = ttk.Entry(body, textvariable=text, width=32)
+        entry.pack(fill=tk.X, pady=(6, 12))
+        result = []
+
+        def accept(event=None):
+            result.append(text.get().strip())
+            window.destroy()
+        buttons = ttk.Frame(body)
+        buttons.pack(anchor='e')
+        ttk.Button(buttons, text=tr('Abbrechen'), command=window.destroy).pack(side=tk.RIGHT)
+        ttk.Button(buttons, text='OK', style='Accent.TButton', command=accept).pack(side=tk.RIGHT, padx=(0, 8))
+        window.bind('<Return>', accept)
+        window.bind('<Escape>', lambda event: window.destroy())
+        entry.select_range(0, tk.END)
+        entry.focus_set()
+        window.grab_set()
+        window.wait_window()
+        return result[0] if result else None
+
     class TraceViewerApp(object):
         def __init__(self, root, database_path=None, trace_path=None, settings=None, view=None, sources=None,
                      channel=None, section='trace'):
@@ -598,6 +681,12 @@ if tk is not None:
             self.graph_index = 0
             self.graphs = [self._new_graph() for _ in range(GRAPH_COUNT)]
             self.graph_choice = tk.StringVar(value='1')
+            self.trace_combo = self.graph_combo = None  # view selections (_view_selection)
+            self.trace_names = [''] * GRAPH_COUNT  # names of the views ('' = only the number)
+            self.graph_names = [''] * GRAPH_COUNT
+            self.toggle_icons = []  # icon buttons showing a state (zoom axis, 2nd cursor, error values)
+            for variable in (self.zoom_axis, self.second_cursor, self.show_error_values):
+                variable.trace_add('write', lambda *args: self._refresh_icons())
             self.trace_tree = self.plot = self.cursor_info_label = None  # widgets of the sections
             self.picker_window = self.picker_tree = None  # signal selection window (open_picker)
             self.picker_count = tk.StringVar()
@@ -1118,46 +1207,117 @@ if tk is not None:
                 wraplength=max(100, event.width - padding[0] - padding[2])))
             return label
 
+        def _view_selection(self, bar, section):
+            """Selection of the view (1 to GRAPH_COUNT, with its name) and the button to rename it."""
+            ttk.Label(bar, text=tr('Ansicht')).pack(side=tk.LEFT, padx=(12, 4), pady=2)
+            variable = self.trace_choice if section == 'trace' else self.graph_choice
+            combo = ttk.Combobox(bar, textvariable=variable, state='readonly', width=3)
+            combo.pack(side=tk.LEFT, pady=2)
+            select = self.select_trace if section == 'trace' else self.select_graph
+            combo.bind('<<ComboboxSelected>>', lambda event: select(combo.current()))
+            self.theme.icon_button(bar, draw_edit_icon, lambda: self.rename_view(section),
+                                   lambda: tr('Ansicht umbenennen…')).pack(side=tk.LEFT, padx=(4, 0))
+            self._update_view_selection(section, combo)
+            return combo
+
+        def _update_view_selection(self, section, combo=None):
+            """Entries and shown value of the view selection after a change of view or name."""
+            if section == 'trace':
+                names, index, variable = self.trace_names, self.trace_index, self.trace_choice
+                combo = combo or self.trace_combo
+            else:
+                names, index, variable = self.graph_names, self.graph_index, self.graph_choice
+                combo = combo or self.graph_combo
+            values = [view_text(names, number) for number in range(GRAPH_COUNT)]
+            variable.set(values[index])
+            if combo is not None:
+                try:
+                    combo.configure(values=values, width=min(18, max(3, max(len(value) for value in values) + 1)))
+                except tk.TclError:  # the window of the section is closed
+                    pass
+
+        def rename_view(self, section):
+            """Name of the shown trace or graph view (e.g. "Motor"); empty = only the number."""
+            names = self.trace_names if section == 'trace' else self.graph_names
+            index = self.trace_index if section == 'trace' else self.graph_index
+            name = ask_name(self.hosts.get(section) or self.root, tr('Ansicht umbenennen'),
+                            tr('Name der Ansicht (leer: nur die Nummer)'), names[index])
+            if name is not None:
+                names[index] = name
+                self._update_view_selection(section)
+
+        def _post_menu(self, button, items):
+            """Drop-down menu with switches under a button. items: (text, variable, command, enabled)."""
+            menu = tk.Menu(button, tearoff=False)
+            for text, variable, command, enabled in items:
+                menu.add_checkbutton(label=tr(text), variable=variable, command=command,
+                                     state='normal' if enabled else 'disabled')
+            try:
+                menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height())
+            finally:
+                menu.grab_release()
+
+        def _column_items(self):
+            return (('Uhrzeit', self.absolute_time, self.on_absolute_time, True),
+                    ('Beschreibung', self.show_description, self._apply_time_columns, True),
+                    ('Bemerkungen', self.show_remarks, self._apply_time_columns, True))
+
+        def _row_items(self):
+            # TRACE32 is only read while recording live (it stays switchable off when it is on)
+            return (('Umgebungsvariablen', self.show_environment, self.on_row_kinds, True),
+                    ('CAN-Fehler', self.show_errors, self.on_row_kinds, True),
+                    ('TRACE32 (nur Live)', self.show_debugger, self.on_debugger,
+                     self.live() or self.show_debugger.get()))
+
+        def toggle_second_cursor(self):
+            self.second_cursor.set(not self.second_cursor.get())
+            self.on_second_cursor()
+
+        def toggle_error_values(self):
+            self.show_error_values.set(not self.show_error_values.get())
+            self.schedule_plot()
+
+        def _refresh_icons(self):
+            """Icon buttons showing a state: redraw after the state changed."""
+            for button in self.toggle_icons:
+                try:
+                    button.event_generate('<<IconRefresh>>')
+                except tk.TclError:  # window closed
+                    pass
+
         def _build_trace_pane(self, parent):
             pane, bar = self._pane(parent, 'Trace')
             self.trace_pane = pane
             self.theme.bar_label(bar, self.trace_count)
-            ttk.Label(bar, text=tr('Ansicht')).pack(side=tk.LEFT, padx=(12, 4), pady=2)
-            self.trace_combo = ttk.Combobox(bar, textvariable=self.trace_choice, state='readonly', width=3,
-                                            values=[str(number + 1) for number in range(GRAPH_COUNT)])
-            self.trace_combo.pack(side=tk.LEFT, pady=2)
-            self.trace_combo.bind('<<ComboboxSelected>>', lambda event: self.select_trace(
-                int(self.trace_choice.get()) - 1))
+            self.trace_combo = self._view_selection(bar, 'trace')
             # Fixed position = one row per message (overview), otherwise chronological.
             ttk.Checkbutton(bar, style='Toolbutton', text=tr('Fixed-Position'), variable=self.mode, onvalue='overview',
-                            offvalue='chronological', command=self.on_mode).pack(side=tk.RIGHT, padx=4, pady=2)
-            ttk.Checkbutton(bar, style='Toolbutton', text=tr('Uhrzeit'), variable=self.absolute_time,
-                            command=self.on_absolute_time).pack(side=tk.RIGHT, padx=(4, 8), pady=2)
-            ttk.Checkbutton(bar, style='Toolbutton', text=tr('Beschreibung'), variable=self.show_description,
-                            command=self._apply_time_columns).pack(side=tk.RIGHT, padx=4, pady=2)
-            ttk.Checkbutton(bar, style='Toolbutton', text=tr('Bemerkungen'), variable=self.show_remarks,
-                            command=self._apply_time_columns).pack(side=tk.RIGHT, padx=4, pady=2)
-            ttk.Checkbutton(bar, style='Toolbutton', text=tr('TRACE32'), variable=self.show_debugger,
-                            command=self.on_debugger).pack(side=tk.RIGHT, padx=4, pady=2)
-            ttk.Checkbutton(bar, style='Toolbutton', text=tr('CAN-Fehler'), variable=self.show_errors,
-                            command=self.on_row_kinds).pack(side=tk.RIGHT, padx=4, pady=2)
-            ttk.Checkbutton(bar, style='Toolbutton', text=tr('Umgebungsvariablen'), variable=self.show_environment,
-                            command=self.on_row_kinds).pack(side=tk.RIGHT, padx=4, pady=2)
+                            offvalue='chronological', command=self.on_mode).pack(side=tk.RIGHT, padx=(4, 0), pady=2)
+            columns = ttk.Button(bar, text=tr('Spalten ▾'))
+            columns.configure(command=lambda: self._post_menu(columns, self._column_items()))
+            columns.pack(side=tk.RIGHT, padx=4, pady=2)
+            rows = ttk.Button(bar, text=tr('Zeilen ▾'))
+            rows.configure(command=lambda: self._post_menu(rows, self._row_items()))
+            rows.pack(side=tk.RIGHT, padx=4, pady=2)
 
             toolbar = ttk.Frame(pane, padding=(12, 8))
             toolbar.pack(side=tk.TOP, fill=tk.X)
-            ttk.Button(toolbar, text=tr('Speichern unter…'), command=self.save_trace_as).pack(side=tk.LEFT)
-            self.clear_button = ttk.Button(toolbar, text=tr('Löschen'), command=self.clear_live)
-            self.clear_button.pack(side=tk.LEFT, padx=(6, 0))
+            # Right to left: clear, save, rules, then the page buttons. They are packed before the filter, so a
+            # narrow pane shrinks the filter, not them.
+            self.clear_button = self.theme.icon_button(toolbar, draw_delete_icon, self.clear_live,
+                                                       lambda: tr('Aufzeichnung löschen (nur Live)'))
+            self.clear_button.pack(side=tk.RIGHT)
             self._update_clear_button()
-            ttk.Button(toolbar, text='Comment Rules', command=self.open_rules).pack(side=tk.LEFT, padx=(6, 0))
-            # Page buttons are packed before the filter, so a narrow pane shrinks the filter, not them.
+            self.theme.icon_button(toolbar, draw_save_icon, self.save_trace_as,
+                                   lambda: tr('Speichern unter…')).pack(side=tk.RIGHT, padx=(0, 4))
+            self.theme.icon_button(toolbar, draw_rules_icon, self.open_rules,
+                                   'Comment Rules').pack(side=tk.RIGHT, padx=(12, 4))
             self.next_button = ttk.Button(toolbar, text='›', width=2, command=lambda: self.change_page(1))
             self.next_button.pack(side=tk.RIGHT)
             ttk.Label(toolbar, textvariable=self.page_label, foreground=C.MUTED).pack(side=tk.RIGHT, padx=4)
             self.prev_button = ttk.Button(toolbar, text='‹', width=2, command=lambda: self.change_page(-1))
             self.prev_button.pack(side=tk.RIGHT, padx=(8, 0))
-            ttk.Button(toolbar, text='Filter', command=self.open_filter_picker).pack(side=tk.LEFT, padx=(16, 6))
+            ttk.Button(toolbar, text='Filter', command=self.open_filter_picker).pack(side=tk.LEFT, padx=(0, 6))
             ttk.Entry(toolbar, textvariable=self.trace_filter, width=8).pack(side=tk.LEFT, fill=tk.X, expand=True)
             self._hint(pane, tr('Doppelklick auf Nachricht: Signale · Doppelklick auf Signal oder Klick in '
                                 'Spalte „Grafik“: Grafik an/aus · Doppelklick in Spalte „Bemerkung“: bearbeiten'),
@@ -1205,27 +1365,29 @@ if tk is not None:
             self.graph_pane = pane
             self.picker_button = ttk.Button(bar, text=tr('Signalauswahl'), command=self.open_picker)
             self.picker_button.pack(side=tk.LEFT, padx=4, pady=2)
-            ttk.Label(bar, text=tr('Ansicht')).pack(side=tk.LEFT, padx=(12, 4), pady=2)
-            self.graph_combo = ttk.Combobox(bar, textvariable=self.graph_choice, state='readonly', width=3,
-                                            values=[str(number + 1) for number in range(GRAPH_COUNT)])
-            self.graph_combo.pack(side=tk.LEFT, pady=2)
-            self.graph_combo.bind('<<ComboboxSelected>>', lambda event: self.select_graph(
-                int(self.graph_choice.get()) - 1))
+            self.graph_combo = self._view_selection(bar, 'graph')
 
             area = ttk.Frame(pane)
             area.pack(fill=tk.BOTH, expand=True)
-            toolbar = ttk.Frame(area, padding=(8, 10, 8, 6))
+            toolbar = ttk.Frame(area, padding=(8, 8, 8, 4))
             toolbar.pack(side=tk.TOP, fill=tk.X)
-            ttk.Button(toolbar, text='Fit X', command=self.fit_x).pack(side=tk.LEFT)
-            ttk.Button(toolbar, text='Fit Y', command=self.fit_y).pack(side=tk.LEFT, padx=6)
-            ttk.Button(toolbar, text='Fit all', command=self.reset_zoom).pack(side=tk.LEFT)
-            for value, text in (('x', 'Zoom X'), ('y', 'Zoom Y')):
-                ttk.Radiobutton(toolbar, text=text, value=value, variable=self.zoom_axis,
-                                style='Toolbutton').pack(side=tk.LEFT, padx=(16 if value == 'x' else 0, 0))
-            ttk.Checkbutton(toolbar, text=tr('2. Cursor'), variable=self.second_cursor, style='Toolbutton',
-                            command=self.on_second_cursor).pack(side=tk.LEFT, padx=(16, 0))
-            ttk.Checkbutton(toolbar, text=tr('Fehlerwerte'), variable=self.show_error_values,
-                            command=self.schedule_plot).pack(side=tk.LEFT, padx=(16, 0))
+            self.toggle_icons = []
+            axis = self.zoom_axis
+            for draw, command, tip, active, gap in (
+                    (draw_fit_icon, self.fit_x, 'Zeitachse einpassen (Fit X)', None, 0),
+                    (draw_fit_y_icon, self.fit_y, 'Werteachse einpassen (Fit Y)', None, 0),
+                    (draw_fit_all_icon, self.reset_zoom, 'Beide Achsen einpassen (Fit all)', None, 0),
+                    (draw_zoom_axis_icon('X'), lambda: axis.set('x'), 'Mausrad und Ziehen zoomen die Zeitachse',
+                     lambda: axis.get() == 'x', 12),
+                    (draw_zoom_axis_icon('Y'), lambda: axis.set('y'), 'Mausrad und Ziehen zoomen die Werteachse',
+                     lambda: axis.get() == 'y', 0),
+                    (draw_cursor_icon, self.toggle_second_cursor, '2. Cursor', self.second_cursor.get, 12),
+                    (draw_error_values_icon, self.toggle_error_values, 'Fehlerwerte rot hinterlegen',
+                     self.show_error_values.get, 0)):
+                button = self.theme.icon_button(toolbar, draw, command, lambda tip=tip: tr(tip), active=active)
+                button.pack(side=tk.LEFT, padx=(gap, 4))
+                if active is not None:
+                    self.toggle_icons.append(button)
             self._hint(area, tr('Klick: Cursor (mit 2. Cursor: der nähere) · Rechtsklick: Menü (Kopieren, 2. Cursor) · Mausrad und '
                                 'Ziehen: Zoom in der gewählten Achse · Shift+Mausrad: andere Achse'), (8, 0, 8, 6))
             self.cursor_info_label = ttk.Label(area, textvariable=self.cursor_info, padding=(12, 4, 12, 8))
@@ -1472,14 +1634,14 @@ if tk is not None:
             self.hidden = set(item for item in hidden if isinstance(item, str)) \
                 if isinstance(hidden, list) else set()
             self.filter_cache = None
-            self.trace_choice.set(str(self.trace_index + 1))
+            self._update_view_selection('trace')
 
         def select_trace(self, index):
             """Show trace window index (0-based) instead of the current one."""
             if not 0 <= index < GRAPH_COUNT:
                 return
             if index == self.trace_index:
-                self.trace_choice.set(str(index + 1))
+                self._update_view_selection('trace')
                 return
             self._store_trace()
             self.trace_index = index
@@ -1526,14 +1688,14 @@ if tk is not None:
             self.cursor2_time = number(state.get('cursor2Time'))
             self.second_cursor.set(state.get('secondCursor') is True)
             self.zoom_axis.set('y' if state.get('zoomAxis') == 'y' else 'x')
-            self.graph_choice.set(str(self.graph_index + 1))
+            self._update_view_selection('graph')
 
         def select_graph(self, index):
             """Show graph window index (0-based) instead of the current one."""
             if not 0 <= index < GRAPH_COUNT:
                 return
             if index == self.graph_index:
-                self.graph_choice.set(str(index + 1))
+                self._update_view_selection('graph')
                 return
             self._store_graph()
             self.graph_index = index
@@ -1611,12 +1773,15 @@ if tk is not None:
         def _traces_for_save(self):
             self._store_trace()
             # opened messages are not saved: after loading, all messages are closed
-            return [dict((key, value) for key, value in state.items() if key != 'expanded')
-                    for state in self.traces]
+            return [dict([(key, value) for key, value in state.items() if key not in ('expanded', 'name')]
+                         + ([('name', self.trace_names[index])] if self.trace_names[index] else []))
+                    for index, state in enumerate(self.traces)]
 
         def _graphs_for_save(self):
             self._store_graph()
-            return [dict(state) for state in self.graphs]
+            return [dict([(key, value) for key, value in state.items() if key != 'name']
+                         + ([('name', self.graph_names[index])] if self.graph_names[index] else []))
+                    for index, state in enumerate(self.graphs)]
 
         def apply_view(self, view):
             self.mode.set('overview' if view.get('mode') == 'overview' else 'chronological')
@@ -1642,6 +1807,12 @@ if tk is not None:
             self.signal_filter.set(str(view.get('signalFilter') or ''))
             self.expanded = set()
             traces = view.get('traces')
+            graphs = view.get('graphs')
+            for names, states in ((self.trace_names, traces), (self.graph_names, graphs)):
+                for index in range(GRAPH_COUNT):
+                    state = states[index] if isinstance(states, list) and index < len(states) else None
+                    name = state.get('name') if isinstance(state, dict) else None
+                    names[index] = name.strip() if isinstance(name, str) else ''
             self.traces = [self._new_trace() for _ in range(GRAPH_COUNT)]
             if isinstance(traces, list) and traces and all(isinstance(item, dict) for item in traces):
                 for index, state in enumerate(traces[:GRAPH_COUNT]):
@@ -1652,7 +1823,7 @@ if tk is not None:
                 self._apply_time_columns()
             else:  # older configuration: one trace window (the values set above)
                 self.trace_index = 0
-            graphs = view.get('graphs')
+                self._update_view_selection('trace')
             if isinstance(graphs, list) and graphs and all(isinstance(item, dict) for item in graphs):
                 self.graphs = [self._new_graph() for _ in range(GRAPH_COUNT)]
                 for index, state in enumerate(graphs[:GRAPH_COUNT]):

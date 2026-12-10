@@ -28,7 +28,7 @@ try:
 except ImportError:  # pragma: no cover
     tk = None
 
-from CAN_Common import ask_save_path, C, Theme, apply_appearance, attach_dialog, draw_open_icon, draw_save_icon, icon_hue, \
+from CAN_Common import ask_save_path, C, Theme, apply_appearance, attach_dialog, draw_cursor_icon, draw_fit_icon, draw_open_icon, draw_save_icon, icon_hue, \
     icon_line, initial_geometry, window_geometry
 from CAN_LogicExport import export as export_environment, is_valid_name, parse_start, start_text, variable_name
 from CAN_Language import language, set_text, tr
@@ -485,20 +485,6 @@ def draw_trigger_icon(canvas, color):
                           tags=('icon',))
 
 
-def draw_cursor_icon(canvas, color):
-    """Two marker lines with flags: cursors A and B."""
-    for x, hue in ((11, C.DANGER), (19, C.WARNING)):
-        canvas.create_line(x, 10, x, 23, fill=hue, width=1.5, dash=(2, 2), tags=('icon',))
-        canvas.create_rectangle(x - 3, 6, x + 3, 10, fill=hue, outline=hue, tags=('icon',))
-
-
-def draw_fit_icon(canvas, color):
-    line = icon_line(icon_hue(5), 1.5)
-    canvas.create_line(8, 9, 8, 21, **line)
-    canvas.create_line(22, 9, 22, 21, **line)
-    canvas.create_line(11, 15, 19, 15, **line)
-    canvas.create_line(11, 15, 14, 12, 11, 15, 14, 18, **line)
-    canvas.create_line(19, 15, 16, 12, 19, 15, 16, 18, **line)
 
 
 # ---------------------------------------------------------------- window
