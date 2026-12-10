@@ -511,8 +511,11 @@ if tk is not None:
             measure_menu.add_separator()
             measure_menu.add_command(label=tr('CAN-Kanal auswählen…'), command=self.choose_channel)
             measure_menu.add_separator()
-            # Triggers of the Logic Analyzer and the oscilloscope: rebuilt whenever the menu opens.
-            self.trigger_menu = tk.Menu(measure_menu, tearoff=False, postcommand=self._build_trigger_menu)
+            # Triggers of the Logic Analyzer and the oscilloscope: rebuilt when their state changes (render_status).
+            # No postcommand: Tk on macOS runs the postcommands of all menus when the menu bar is clicked, and a
+            # menu rebuilt at that moment only appears after the mouse moves.
+            self.trigger_menu = tk.Menu(measure_menu, tearoff=False)
+            self._trigger_entries = None
             measure_menu.add_cascade(label=tr('Trigger'), menu=self.trigger_menu)
             self._build_trigger_menu()
             menubar.add_cascade(label=tr('Messung'), menu=measure_menu)
@@ -1237,6 +1240,7 @@ if tk is not None:
         def render_status(self):
             """Summary of the opened files, as the CAN Tracer showed it."""
             self._update_channel_box()
+            self._build_trigger_menu()
             messages = self.database['messages'] if self.database else []
             frames = self.trace['frames'] if self.trace else []
             index = MessageIndex(messages)
@@ -1330,8 +1334,7 @@ if tk is not None:
         def _build_trigger_menu(self):
             """Menu 'Messung > Trigger': per window its trigger (armed with its condition, off, window closed); a
             click opens the window and its trigger dialog. At the end: switch all off."""
-            menu = self.trigger_menu
-            menu.delete(0, tk.END)
+            entries = []
             armed = False
             for key, title, app in self._trigger_apps():
                 trigger = getattr(app, 'trigger', None)
@@ -1342,9 +1345,17 @@ if tk is not None:
                     text = tr('%s: aus') % tr(title)
                 else:
                     text = tr('%s: Fenster geschlossen') % tr(title)
+                entries.append((key, text))
+            entries.append((None, tr('Alle Trigger ausschalten'), armed))
+            if entries == self._trigger_entries:  # unchanged: leave the menu alone (it may be open right now)
+                return
+            self._trigger_entries = entries
+            menu = self.trigger_menu
+            menu.delete(0, tk.END)
+            for key, text in entries[:-1]:
                 menu.add_command(label=text, command=lambda key=key: self.open_trigger(key))
             menu.add_separator()
-            menu.add_command(label=tr('Alle Trigger ausschalten'), command=self.disarm_triggers,
+            menu.add_command(label=entries[-1][1], command=self.disarm_triggers,
                              state=tk.NORMAL if armed else tk.DISABLED)
 
         def _post_trigger_menu(self):
@@ -1787,6 +1798,8 @@ if tk is not None:
                 self._master().show_time()
                 self._time_changed()
             self._update_recording_buttons()
+            if key in TRIGGER_KEYS:
+                self._build_trigger_menu()  # "aus" instead of "Fenster geschlossen"
             self.trixie.comment('window', window_title(key))
             if is_panel_key(key) and self._viewer() is not None and app is self._master():
                 app.set_cursor(self._viewer().cursor_time)
