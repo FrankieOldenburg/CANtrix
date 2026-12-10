@@ -13,6 +13,27 @@ Der CANtrix ist ein Werkzeug zum Analysieren von CAN- und CAN-FD-Botschaften. Er
 © 2026 Frank Hoheisel
 
 
+## Erste Schritte
+
+1. CANtrix starten (Kapitel „Start“). Solange nichts geladen ist, zeigt das Hauptfenster unter der Statusübersicht die **Ersten Schritte**.
+2. Eine Datenbasis (DBC, ARXML oder HTML) und einen oder mehrere CAN-Traces hinzufügen oder mit "Demo-Konfiguration laden" die mitgelieferte Beispielkonfiguration öffnen.
+3. Über die Symbole in der Kopfleiste oder das Menü "Ansicht" die Fenster öffnen: Database Editor (Nachrichten und Signale), Trace Viewer (Trace-Tabelle), Graph Viewer (Signalverläufe) und Panel Viewer (Vector-Panels).
+4. Für eine Live-Aufzeichnung unter "Einstellungen > CAN-Interface…" die Schnittstelle wählen, mit dem Umschalter auf **Live** wechseln und **Start** drücken (Kapitel „Live-Aufzeichnung“).
+5. "Datei > Konfiguration speichern" hält Dateien, Fenster und Ansichten für das nächste Mal fest.
+
+Jeden Menübefehl findet Cmd/Ctrl+K („Befehl suchen“) über ein paar Buchstaben seines Namens.
+
+Die Hilfe ist so gegliedert:
+
+- **Installation:** Python-Pakete, Start, App bauen.
+- **Hauptfenster und Konfiguration:** Menüs, Kopfleiste, Statusübersicht, Datenbasen, CAN-Traces, Konfigurationen, Darstellung und Sprache.
+- **Database Editor:** Datenbasen ansehen und DBC-Dateien bearbeiten.
+- **Traces analysieren:** Trace Viewer und Graph Viewer, Comment Rules, Panel Viewer.
+- **Live-Aufzeichnung:** CAN-Interface und weitere Quellen (OBDLink, Vector I/O, Shelly The Pill, TRACE32).
+- **Werkzeuge:** Generator, Logic Analyzer, BLE Monitor, Oszilloskop.
+- **Plugins:** eigene Python-Skripte.
+- **Unterstützte Datenbasis-Formate** und **Unterstützte Trace-Formate** zum Nachschlagen.
+
 ## Installation
 
 Die Aufzeichnung im Trace Viewer (Datenquelle "Live") benötigt Python-CAN. Mit folgenden Befehl kann Python-CAN im Terminal Fenster installiert werden.
@@ -50,7 +71,7 @@ Die Verzeichnisstruktur für eigene Dateien (`Database`, `Nodes`, `Panel`, `Plug
 - Windows: Batch/00 - create_folders_Windows.bat
 - macOS: Batch/00 - create_folders_MacOS.command
 
-## Start
+### Start
 
 ```bash
 python3 Sourcen/CANtrix.py
@@ -63,12 +84,13 @@ Oder per Doppelklick:
 
 Optional kann eine Konfiguration übergeben werden, z. B. `"Batch\02 - start_CANtrix_Windows.bat" meine.canconfig`
 
-
 ### App und EXE bauen
 
 Die Skripte unter `Batch/03` bauen die App oder EXE für das jeweilige Betriebssystem. Unter `Batch/05` entsteht zusätzlich `CANtrix.zip`. Der macOS-Lauf baut die App lokal und holt die Windows-EXE über GitHub Actions. Dafür muss `gh` angemeldet sein. GitHub baut den gepushten Stand des Branches. Die `05`-Skripte räumen ihre temporären Arbeitsdateien beim Beenden auf.
 
-## Bedienung
+## Hauptfenster und Konfiguration
+
+Das Hauptfenster lädt alle Dateien und hält sie für die übrigen Fenster bereit; eine Konfiguration speichert, was geladen und geöffnet ist.
 
 ### Hauptfenster
 
@@ -137,7 +159,17 @@ Eine Konfiguration kann mehrere CAN-Traces enthalten, die nach dem Laden als ein
 
 Alle Änderungen gelten sofort, in die Datei kommen sie erst mit "Konfiguration speichern" (auch als Button im Fenster). Solange es ungespeicherte Änderungen gibt, steht im Fenstertitel ein `*`; vor "Neue Konfiguration", dem Laden einer anderen Konfiguration und dem Beenden fragt CANtrix, ob sie gespeichert werden sollen. Fenstergrößen und -positionen zählen dabei nicht als Änderung.
 
-### Database Editor
+### Darstellung und Sprache
+
+- "Ansicht > In die Menüleiste" (macOS) bzw. "Ansicht > In den Infobereich (Systemtray)" (Windows) blendet alle Fenster aus und zeigt das CANtrix-Symbol in der Menüleiste bzw. im Infobereich. Sein Menü öffnet Hauptfenster, Database Editor, Trace Viewer, Graph Viewer, Panel Viewer, Generator, Logic Analyzer und die Plugins der Konfiguration. Darunter stehen Start, Stop, Trace und Live sowie das Untermenü "Einstellungen" (mit "CAN-Kanal auswählen…"). Jedes Fenster öffnet sich dabei einzeln, ohne das Hauptfenster. Eine gedockte Ansicht ist so lange aufgehoben und wird beim Verlassen wiederhergestellt; offene Fenster werden dabei neu geöffnet (eine vorhandene Live-Aufzeichnung geht nach Rückfrage verloren). Unter macOS verschwindet das Dock-Symbol, solange kein Fenster offen ist. Das Schließen des Hauptfensters blendet es dann nur aus; beendet wird über "Beenden". "Menüleiste verlassen" bzw. "Infobereich verlassen" holt die Fenster zurück. CANtrix startet immer normal.
+- "Ansicht > Gedockte Ansicht" zeigt die Statusübersicht, Database Editor, Trace Viewer und Panel Viewer nicht als eigene Fenster, sondern als Fenster innerhalb des Hauptfensters. Sie lassen sich an der Titelleiste verschieben, an Rändern und Ecken in der Größe ändern, mit dem Quadrat maximieren (auch per Doppelklick auf die Titelleiste) und mit dem Kreuz schließen; ein Klick holt ein Fenster nach vorn. Die Statusübersicht kommt über "Ansicht > Hauptfenster" zurück. Position und Größe der Fenster einschließlich der Statusübersicht werden pro Konfiguration gespeichert. Beim Umschalten werden offene Fenster in der anderen Form neu geöffnet (eine laufende Aufzeichnung oder das Abspielen endet dabei). Hilfsfenster wie die Signalauswahl bleiben eigene Fenster.
+- "Einstellungen > Dark Mode" wechselt alle Fenster zwischen hellem und dunklem Design. Standard ist der Dark Mode.
+- "Einstellungen > Sprache" schaltet die Oberfläche zwischen Deutsch und Englisch um. Solange dort nichts gewählt wurde, richtet sich die Sprache nach dem Betriebssystem: Deutsch bei deutscher Systemsprache, sonst Englisch (auch wenn sich die Systemsprache nicht feststellen lässt).
+- Beide Einstellungen bleiben für den nächsten Start gespeichert.
+
+Unter "Info > Hilfe" erscheint diese Beschreibung im Programm.
+
+## Database Editor
 
 Der Database Editor zeigt die Nachrichten der Datenbasis mit ihren Signalen (Startbit, Länge, Faktor, Offset, Werte-Texte, Beschreibung …) und das Bitlayout jeder Nachricht. Nach den Nachrichten folgt der Eintrag "Environment variables" mit den Umgebungsvariablen einer DBC (Typ, Minimum, Maximum, Einheit, Startwert, Beschreibung, Werte-Texte, Zugriff und Knoten).
 
@@ -161,6 +193,10 @@ Der ARXML-Export lässt Wertetabellen, Kommentare, Umgebungsvariablen, ECU-Zuord
 - Gespeichert wird erst mit "Save". Vor dem ersten Speichern einer Datei legt der Editor `<Datei>.bak` an. Danach liest der Analyzer die Datenbasen neu ein, sodass Trace Viewer, Panel Viewer und Status die Änderung sehen. Beim Schließen des Fensters, beim Laden einer anderen Konfiguration und beim Beenden fragt der Analyzer nach ungespeicherten Änderungen.
 
 ![Database Editor mit Signaltabelle und Bitlayout](Screenshots/de/database_viewer.png)
+
+## Traces analysieren
+
+Trace Viewer, Graph Viewer und Panel Viewer zeigen denselben Trace, ob aus Dateien geladen oder live aufgezeichnet; Comment Rules ergänzen die Trace-Tabelle um automatische Bemerkungen.
 
 ### Trace Viewer
 
@@ -193,14 +229,6 @@ Mit "Spalten ▾ > Beschreibung" zeigt die Tabelle ganz rechts eine zusätzliche
 Eigene Bemerkungen zu CAN-Frames und Werten von Umgebungsvariablen stehen in der Spalte "Bemerkung" direkt nach "Daten". Ein Doppelklick in diese Spalte (oder Rechtsklick > "Bemerkung bearbeiten…") öffnet ein Eingabefeld; Enter übernimmt, Escape verwirft, ein leerer Text oder "Bemerkung löschen" entfernt die Bemerkung. Das Textfeld über der Tabelle findet auch Bemerkungen. Mit "Spalten ▾ > Bemerkungen" lässt sich die Spalte ausblenden (standardmäßig an, gespeichert je Trace-Ansicht). Gespeichert werden die Bemerkungen mit "Speichern unter…" (Disketten-Symbol) in einer eigenen Datei neben dem Trace: `<Name des Traces>_remarks.json` (z. B. `fahrt.asc` → `fahrt_remarks.json`; bei einem gewählten Bereich nur dessen Bemerkungen). Beim Laden eines Traces wird diese Datei mitgelesen und jede Bemerkung über Zeitstempel, ID und Kanal bzw. Name der Umgebungsvariablen wieder der richtigen Zeile zugeordnet, auch wenn der Trace in einem anderen Format gespeichert wurde. Bei einem geladenen Trace wird jede Änderung sofort in dessen Bemerkungsdatei geschrieben (bei mehreren Traces in die Datei des Traces, aus dem die Zeile stammt); Bemerkungen zu einer Live-Aufzeichnung werden erst mit "Speichern unter…" gespeichert. Bemerkungen, die automatisch aus Regeln entstehen, beschreibt das Kapitel „Comment Rules“.
 
 Mit dem Auswahlfeld in der Kopfleiste des Hauptfensters oder unter "Messung > CAN-Kanal auswählen…" wird der CAN-Kanal gewählt, den der Trace Viewer anzeigt (oder "Alle Kanäle"). Die Auswahl wird in der Konfiguration gespeichert. Enthält ein geladener Trace nur einen Kanal, wird dieser automatisch gewählt.
-
-Im Hauptfenster schaltet **Trace/Live** den Trace Viewer und den Panel Viewer zwischen geladenem Trace und Live-Aufzeichnung um. **Start** öffnet bei Bedarf den Trace Viewer und startet die Aufzeichnung über Vector, USBtingo oder OBDLink / ELM327. Tabelle und Grafik folgen der Aufzeichnung, bis du zurückblätterst oder zoomst. **Fit X** stellt das Folgen wieder her. Der Recorder hält bis zu 100.000 CAN-Frames. Beim Wechsel zu **Trace** endet die Aufzeichnung. Sie bleibt bis zum nächsten Start unter **Live** sichtbar. Das Papierkorb-Symbol im Trace Viewer leert die Live-Aufzeichnung auch während der Aufnahme und setzt die Zeitbasis zurück.
-
-Unter **Einstellungen → CAN-Interface…** wählst du Schnittstelle und Bitraten. Bei Vector übernimmt **Geräte suchen** Seriennummer und Kanal des ausgewählten Geräts. Bei USBtingo kann die USB-Seriennummer leer bleiben, um das erste Gerät zu verwenden. Die OBD-Schnittstelle verwendet einen seriellen Port. Mit **Kein CAN-Interface** läuft die Live-Aufzeichnung ohne CAN-Gerät (und ohne python-can) und nimmt nur Umgebungsvariablen auf, etwa von Shelly The Pill, BLE Monitor oder TRACE32. Die Einstellungen werden in den Programmeinstellungen gespeichert.
-
-**Verbindung testen** zeigt das Ergebnis im Dialog. Der Punkt ist vor und während des Tests grau, bei Erfolg grün und bei einem Fehler rot.
-
-Neue Recorder-Einstellungen verwenden wie CANcase standardmäßig Vector, Kanal 0 und CAN FD mit 500.000 / 2.000.000 Bit/s. Für Vector kann der App-Name gesetzt werden (Standard „CANoe“). Im Vector-CAN-FD-Modus sind SJW, TSEG1 und TSEG2 für Arbitrierung und Datenphase einstellbar. Die Standardwerte sind 15 / 64 / 15 und 8 / 11 / 8. **Aus Bitrate berechnen** ermittelt die Werte für die eingetragenen Raten. USBtingo verwendet die Bitraten und die optionale USB-Seriennummer. Bei einer parallelen CANoe-Verbindung müssen die Vector-Timing-Werte zur dortigen Kanalkonfiguration passen.
 
 ### Comment Rules
 
@@ -254,6 +282,38 @@ Was nicht geht und als Hinweis erscheint: Bedingungen auf CAPL-Variablen (Zähle
 Die Texte der Regeln stehen in der Spalte "Bemerkung" der Trace-Tabelle, hinter einer eigenen Bemerkung (getrennt durch `|`); treffen mehrere Regeln zu, stehen alle da. Das Textfeld über der Tabelle findet sie. Sie werden beim Anzeigen berechnet und nicht in die Bemerkungsdatei geschrieben; Bearbeiten in der Spalte ändert nur die eigene Bemerkung. Die Regeln gelten auch für die Live-Aufzeichnung. Ein Rechtsklick auf eine Zeile der Trace-Tabelle (Nachricht, Signal oder Umgebungsvariable) bietet "Regel für Bemerkung anlegen…" an und öffnet das Fenster mit diesem Ziel. Hat die Zeile eine eigene Bemerkung, übernimmt "Mit Bemerkung als neue Regel übernehmen…" zusätzlich deren Text in das Formular; es fehlt nur noch die Bedingung (bei Signalen und Umgebungsvariablen Bedingung und Wert, bei Nachrichten das Feld "Zusätzlich"), dann "Hinzufügen".
 
 Gespeichert werden die Regeln bei jeder Änderung neben dem Trace in `<Name des Traces>_rules.json` (z. B. `fahrt.asc` → `fahrt_rules.json`; bei mehreren Traces neben jedem; ohne Regeln wird die Datei entfernt). Beim Laden eines Traces wird sie mitgelesen; hat ein Trace keine solche Datei, bleiben die bisherigen Regeln aktiv. "Laden…" und "Speichern unter…" im Fenster nehmen beliebige Regeldateien, z. B. um dieselben Regeln für andere Traces zu nutzen. "Speichern unter…" des Traces schreibt die Regeln neben den neuen Trace. Ohne geladenen Trace (nur Live-Aufzeichnung) werden die Regeln nur mit "Speichern unter…" im Fenster gespeichert.
+
+### Panel Viewer
+
+Mit "Datei > Panel öffnen…" wird ein Vector-Panel (`.xvp`) geladen und im Panel Viewer angezeigt. Seine Elemente zeigen die Werte der verknüpften Signale und Umgebungsvariablen (z. B. `ev IO_VN1600_1_AIN = 12.44` im Trace) zu einem Zeitpunkt. Der Zeitpunkt wird so gewählt (Abspielen, Zeitschieber und Cursor-Folgen funktionieren auch ohne geladenes Panel; dann bleibt der Panel Viewer geschlossen und das Hauptfenster hält die Zeit, der Trace Viewer folgt ihr):
+
+Panel-Buttons eines Panels (z. B. "config") öffnen beim Anklicken die dort hinterlegten Panels, jedes in einem eigenen Panel-Viewer-Fenster. Die Dateien werden im Ordner des Panels mit dem Button gesucht. Ein bereits geöffnetes Panel kommt nach vorn.
+
+Es können mehrere Panels gleichzeitig geöffnet werden (Mehrfachauswahl im Dateidialog oder "Panel öffnen…" mehrmals): jedes bekommt ein eigenes Panel-Viewer-Fenster und wird in der Konfiguration gespeichert. Alle Panels zeigen dieselbe Zeit; Zeitschieber, Start/Stop und Cursor-Folgen gehören zum ersten (obersten) offenen Panel. Wird ein Panel-Fenster geschlossen, bleibt sein Panel in der Konfiguration; herausnehmen lässt es sich im Fenster "Konfiguration" (Registerkarte "Panels"). Auf der Kommandozeile kann `-p` mehrfach angegeben werden.
+
+- mit dem Zeitschieber im Hauptfenster (daneben die Zeit),
+- per "Start" und "Stop" im Hauptfenster (Zustand "Trace"; das Tempo (0,5× bis 1000× oder ∞ = unendlich, springt sofort ans Ende; Standard 100×) steht daneben im Hauptfenster, die Leertaste startet und hält ebenfalls an; das Abspielen beginnt immer am Anfang des Traces),
+- oder, bei gesetztem Haken "Cursor des Trace Viewers folgen" (ebenfalls im Hauptfenster), am Cursor der Grafik im Trace Viewer.
+
+Trace und Grafik im Trace Viewer folgen der Zeit: Beim Abspielen zeigt die Tabelle nur die Frames bis zur aktuellen Zeit (und blättert mit), die Grafik nur die Kurven bis dahin (die Zeitachse bleibt gleich). Nach "Stop" ist wieder alles zu sehen. Wird der Zeitschieber bewegt, wird nichts ausgeblendet: In der Grafik wandert nur der Cursor, die Tabelle springt zu dieser Zeit und zeigt die Zeile in der Mitte. Ein neuer Trace, der Wechsel der Datenquelle oder das Schließen des Panel Viewers hebt das auf. In der Ansicht "Fixed-Position" (eine Zeile je Nachricht) werden immer alle Frames gezeigt.
+
+Ist im Hauptfenster "Live" gewählt, zeigt der Panel Viewer stattdessen die Nachrichten, die der Trace Viewer gerade aufzeichnet (jeweils den zuletzt empfangenen Wert); Zeitschieber und Abspielen sind dann gesperrt. Live stehen auch die aus einer TRACE32-Watch-Datei erzeugten Umgebungsvariablen zur Verfügung.
+
+Fährt man mit der Maus über ein Element, steht in der Statusleiste, womit es verknüpft ist und welchen Wert es hat.
+
+![Panel Viewer mit Werten aus dem Demo-Trace](Screenshots/de/panel_viewer.png)
+
+## Live-Aufzeichnung
+
+Im Hauptfenster schaltet **Trace/Live** den Trace Viewer und den Panel Viewer zwischen geladenem Trace und Live-Aufzeichnung um. **Start** öffnet bei Bedarf den Trace Viewer und startet die Aufzeichnung über Vector, USBtingo oder OBDLink / ELM327. Tabelle und Grafik folgen der Aufzeichnung, bis du zurückblätterst oder zoomst. **Fit X** stellt das Folgen wieder her. Der Recorder hält bis zu 100.000 CAN-Frames. Beim Wechsel zu **Trace** endet die Aufzeichnung. Sie bleibt bis zum nächsten Start unter **Live** sichtbar. Das Papierkorb-Symbol im Trace Viewer leert die Live-Aufzeichnung auch während der Aufnahme und setzt die Zeitbasis zurück.
+
+### CAN-Interface
+
+Unter **Einstellungen → CAN-Interface…** wählst du Schnittstelle und Bitraten. Bei Vector übernimmt **Geräte suchen** Seriennummer und Kanal des ausgewählten Geräts. Bei USBtingo kann die USB-Seriennummer leer bleiben, um das erste Gerät zu verwenden. Die OBD-Schnittstelle verwendet einen seriellen Port. Mit **Kein CAN-Interface** läuft die Live-Aufzeichnung ohne CAN-Gerät (und ohne python-can) und nimmt nur Umgebungsvariablen auf, etwa von Shelly The Pill, BLE Monitor oder TRACE32. Die Einstellungen werden in den Programmeinstellungen gespeichert.
+
+**Verbindung testen** zeigt das Ergebnis im Dialog. Der Punkt ist vor und während des Tests grau, bei Erfolg grün und bei einem Fehler rot.
+
+Neue Recorder-Einstellungen verwenden wie CANcase standardmäßig Vector, Kanal 0 und CAN FD mit 500.000 / 2.000.000 Bit/s. Für Vector kann der App-Name gesetzt werden (Standard „CANoe“). Im Vector-CAN-FD-Modus sind SJW, TSEG1 und TSEG2 für Arbitrierung und Datenphase einstellbar. Die Standardwerte sind 15 / 64 / 15 und 8 / 11 / 8. **Aus Bitrate berechnen** ermittelt die Werte für die eingetragenen Raten. USBtingo verwendet die Bitraten und die optionale USB-Seriennummer. Bei einer parallelen CANoe-Verbindung müssen die Vector-Timing-Werte zur dortigen Kanalkonfiguration passen.
 
 ### OBDLink MX+ und ELM327
 
@@ -326,25 +386,9 @@ Wenn sich ein Wert ändert, entsteht eine Zeile (grün, in der Spalte ID "T32", 
 - "ERR: …" als Wert: Ausdruck bzw. Symbol prüfen; bei einer Struktur ein einzelnes Feld angeben.
 - Kein CAN-Empfang: Vector-Treiber, Gerät, Kanal und Bitrate prüfen (siehe Installation und "Einstellungen > CAN-Interface…").
 
-### Panel Viewer
+## Werkzeuge
 
-Mit "Datei > Panel öffnen…" wird ein Vector-Panel (`.xvp`) geladen und im Panel Viewer angezeigt. Seine Elemente zeigen die Werte der verknüpften Signale und Umgebungsvariablen (z. B. `ev IO_VN1600_1_AIN = 12.44` im Trace) zu einem Zeitpunkt. Der Zeitpunkt wird so gewählt (Abspielen, Zeitschieber und Cursor-Folgen funktionieren auch ohne geladenes Panel; dann bleibt der Panel Viewer geschlossen und das Hauptfenster hält die Zeit, der Trace Viewer folgt ihr):
-
-Panel-Buttons eines Panels (z. B. "config") öffnen beim Anklicken die dort hinterlegten Panels, jedes in einem eigenen Panel-Viewer-Fenster. Die Dateien werden im Ordner des Panels mit dem Button gesucht. Ein bereits geöffnetes Panel kommt nach vorn.
-
-Es können mehrere Panels gleichzeitig geöffnet werden (Mehrfachauswahl im Dateidialog oder "Panel öffnen…" mehrmals): jedes bekommt ein eigenes Panel-Viewer-Fenster und wird in der Konfiguration gespeichert. Alle Panels zeigen dieselbe Zeit; Zeitschieber, Start/Stop und Cursor-Folgen gehören zum ersten (obersten) offenen Panel. Wird ein Panel-Fenster geschlossen, bleibt sein Panel in der Konfiguration; herausnehmen lässt es sich im Fenster "Konfiguration" (Registerkarte "Panels"). Auf der Kommandozeile kann `-p` mehrfach angegeben werden.
-
-- mit dem Zeitschieber im Hauptfenster (daneben die Zeit),
-- per "Start" und "Stop" im Hauptfenster (Zustand "Trace"; das Tempo (0,5× bis 1000× oder ∞ = unendlich, springt sofort ans Ende; Standard 100×) steht daneben im Hauptfenster, die Leertaste startet und hält ebenfalls an; das Abspielen beginnt immer am Anfang des Traces),
-- oder, bei gesetztem Haken "Cursor des Trace Viewers folgen" (ebenfalls im Hauptfenster), am Cursor der Grafik im Trace Viewer.
-
-Trace und Grafik im Trace Viewer folgen der Zeit: Beim Abspielen zeigt die Tabelle nur die Frames bis zur aktuellen Zeit (und blättert mit), die Grafik nur die Kurven bis dahin (die Zeitachse bleibt gleich). Nach "Stop" ist wieder alles zu sehen. Wird der Zeitschieber bewegt, wird nichts ausgeblendet: In der Grafik wandert nur der Cursor, die Tabelle springt zu dieser Zeit und zeigt die Zeile in der Mitte. Ein neuer Trace, der Wechsel der Datenquelle oder das Schließen des Panel Viewers hebt das auf. In der Ansicht "Fixed-Position" (eine Zeile je Nachricht) werden immer alle Frames gezeigt.
-
-Ist im Hauptfenster "Live" gewählt, zeigt der Panel Viewer stattdessen die Nachrichten, die der Trace Viewer gerade aufzeichnet (jeweils den zuletzt empfangenen Wert); Zeitschieber und Abspielen sind dann gesperrt. Live stehen auch die aus einer TRACE32-Watch-Datei erzeugten Umgebungsvariablen zur Verfügung.
-
-Fährt man mit der Maus über ein Element, steht in der Statusleiste, womit es verknüpft ist und welchen Wert es hat.
-
-![Panel Viewer mit Werten aus dem Demo-Trace](Screenshots/de/panel_viewer.png)
+Das Menü "Werkzeuge" und das Werkzeugkasten-Symbol in der Kopfleiste öffnen weitere Fenster zum Senden, Messen und Aufzeichnen.
 
 ### Generator
 
@@ -455,16 +499,51 @@ An echter Hardware geprüft ist nur das DSOX4024A. Die übrigen Keysight-Modelle
 - **SCPI:** sendet einen Befehl pro Aufruf (ohne Semikolon); Abfragen mit `?` zeigen die Antwort, binäre IEEE-Blöcke lassen sich in eine Datei speichern.
 - **Speichern:** "PNG + TXT speichern" legt im Speicherort (Standard `~/Pictures/Oszilloscope`) im Unterordner `Screenshots_<Datum>` das Bildschirmbild und eine Textdatei mit Gerätekennung, Zeitbasis, Trigger, den Grundeinstellungen aller Kanäle und dem binären Setup-Block (Base64) ab.
 
-### Darstellung und Sprache
+## Plugins
 
-- "Ansicht > In die Menüleiste" (macOS) bzw. "Ansicht > In den Infobereich (Systemtray)" (Windows) blendet alle Fenster aus und zeigt das CANtrix-Symbol in der Menüleiste bzw. im Infobereich. Sein Menü öffnet Hauptfenster, Database Editor, Trace Viewer, Graph Viewer, Panel Viewer, Generator, Logic Analyzer und die Plugins der Konfiguration. Darunter stehen Start, Stop, Trace und Live sowie das Untermenü "Einstellungen" (mit "CAN-Kanal auswählen…"). Jedes Fenster öffnet sich dabei einzeln, ohne das Hauptfenster. Eine gedockte Ansicht ist so lange aufgehoben und wird beim Verlassen wiederhergestellt; offene Fenster werden dabei neu geöffnet (eine vorhandene Live-Aufzeichnung geht nach Rückfrage verloren). Unter macOS verschwindet das Dock-Symbol, solange kein Fenster offen ist. Das Schließen des Hauptfensters blendet es dann nur aus; beendet wird über "Beenden". "Menüleiste verlassen" bzw. "Infobereich verlassen" holt die Fenster zurück. CANtrix startet immer normal.
-- "Ansicht > Gedockte Ansicht" zeigt die Statusübersicht, Database Editor, Trace Viewer und Panel Viewer nicht als eigene Fenster, sondern als Fenster innerhalb des Hauptfensters. Sie lassen sich an der Titelleiste verschieben, an Rändern und Ecken in der Größe ändern, mit dem Quadrat maximieren (auch per Doppelklick auf die Titelleiste) und mit dem Kreuz schließen; ein Klick holt ein Fenster nach vorn. Die Statusübersicht kommt über "Ansicht > Hauptfenster" zurück. Position und Größe der Fenster einschließlich der Statusübersicht werden pro Konfiguration gespeichert. Beim Umschalten werden offene Fenster in der anderen Form neu geöffnet (eine laufende Aufzeichnung oder das Abspielen endet dabei). Hilfsfenster wie die Signalauswahl bleiben eigene Fenster.
-- "Einstellungen > Dark Mode" wechselt alle Fenster zwischen hellem und dunklem Design. Standard ist der Dark Mode.
-- "Einstellungen > Sprache" schaltet die Oberfläche zwischen Deutsch und Englisch um. Solange dort nichts gewählt wurde, richtet sich die Sprache nach dem Betriebssystem: Deutsch bei deutscher Systemsprache, sonst Englisch (auch wenn sich die Systemsprache nicht feststellen lässt).
-- Beide Einstellungen bleiben für den nächsten Start gespeichert.
+Plugins sind Python-Skripte. Sie können im Ordner `Plugins` (auch in Unterordnern) oder in einem beliebigen anderen Ordner liegen. Skripte aus `Plugins` speichert die Konfiguration mit relativem Pfad, alle anderen mit dem vollständigen Pfad; diese werden auf einem anderen Rechner nur unter demselben Pfad gefunden.
 
-Unter "Info > Hilfe" erscheint diese Beschreibung im Programm.
+### Einrichten
 
+Unter "Plugins > Plugins konfigurieren…" (Registerkarte "Plugins" im Fenster "Konfiguration") wird ein Skript ausgewählt und bekommt einen Namen. Optional lassen sich Argumente angeben (z. B. `--serve`).
+
+Der **Modus** legt fest, was das Skript bekommt:
+
+- **Trace übergeben:** den Pfad des geladenen Traces als letztes Argument, oder an der Stelle von `{trace}` in den Argumenten.
+- **Live-Modus:** die Botschaften der laufenden Aufzeichnung (Datenquelle "Live") und das Argument `--live`.
+- **Ohne Trace:** nur die angegebenen Argumente.
+
+### Plugins und Konfigurationen
+
+Die Plugins gehören zur jeweiligen Konfiguration (`.canconfig`), jede Konfiguration hat also ihre eigenen Plugins. Änderungen gelten sofort und werden mit "Konfiguration speichern" in der Datei gesichert. Die Plugins der aktuellen Konfiguration stehen im Menü "Plugins" zur Auswahl und im Statusfenster.
+
+### Ausführen
+
+Das Skript läuft im eigenen Ordner, seine Ausgabe erscheint in einem eigenen Fenster.
+
+### Live-Modus
+
+Das Skript wird einmal gestartet und liest von der Standardeingabe je Botschaft eine ASC-Zeile (CAN-FD-Botschaften als `CANFD`-Zeile).
+
+- Läuft schon eine Aufzeichnung, kommt zuerst das bisher Aufgezeichnete, dann jede neue Botschaft. Sonst wartet das Plugin, bis eine Aufzeichnung läuft.
+- Stop (oder das Papierkorb-Symbol im Trace Viewer) beendet die Eingabe, damit das Skript abschließen kann. Für eine neue Aufzeichnung wird das Plugin neu gestartet.
+- Ist ein CAN-Kanal gewählt, bekommt das Plugin nur diesen. Maßgeblich ist die Wahl beim Start des Plugins.
+- Bei sehr langen Aufzeichnungen sind die ältesten Botschaften nicht mehr vorhanden; darauf weist das Ausgabefenster hin. Es behält die letzten 20.000 Zeilen.
+- Ausgabezeilen dürfen mit ANSI-Codes eingefärbt werden, z. B. `ESC[31m` (rot) bis `ESC[0m`.
+
+Das Skript muss dafür den Live-Modus unterstützen: `--live` auswerten, `sys.stdin` zeilenweise lesen und die Ausgabe sofort schreiben.
+
+### OBD Fehlerspeicher
+
+`Plugins/OBD_DTC.py` liest über OBD-II den Fehlerspeicher eines Fahrzeugs beliebiger Marke aus. Gebraucht werden das Paket `python-OBD` (`pip3 install --user obd`, installieren auch die Skripte unter `Batch/01`) und ein ELM327-kompatibler Adapter (z. B. OBDLink MX+, ELM327 über USB oder Bluetooth) an der OBD-Buchse bei eingeschalteter Zündung. Einrichten unter "Plugins > Plugins konfigurieren…" mit Skript `OBD_DTC.py` und Modus **Ohne Trace**. Das Plugin öffnet ein eigenes Fenster.
+
+- **Verbinden:** Port und Baudrate stehen anfangs auf "Automatisch", das Protokoll auch. Mit **Demo** zeigt das Fenster Beispieldaten ohne Adapter.
+- **Fehlercodes:** gespeicherte (Mode 03), ausstehende (Mode 07) und permanente (Mode 0A) Codes, je Steuergerät, das antwortet (Motor, Getriebe, …). Die Beschreibung generischer Codes (P0xxx, P2xxx, U0xxx, …) kommt aus python-OBD und ist englisch, dazu zeigt das Fenster den Bereich nach dem Aufbau des Codes. Herstellerspezifische Codes (P1xxx, B1xxx, C1xxx, U1xxx, …) haben keine allgemeine Beschreibung.
+- **Fahrzeug und Status:** VIN mit Hersteller und Modelljahr, Kalibrierungs-IDs, Kontrollleuchte (MIL), Strecke und Zeit mit MIL bzw. seit dem Löschen, Readiness der Abgasüberwachungen und der Freeze Frame (Betriebswerte beim Speichern des Codes).
+- **Fehler löschen…** (Mode 04) löscht nach einer Rückfrage gespeicherte und ausstehende Codes, den Freeze Frame und die Readiness. Permanente Codes bleiben.
+- **Bericht speichern…** schreibt alles als Textdatei.
+
+Über OBD-II erreichbar sind nur die abgasrelevanten Steuergeräte. Airbag, Komfort- oder Karosseriesteuergeräte brauchen die Diagnose des Herstellers. Das Plugin wurde mit einem ELM327-Emulator und im Demo-Modus geprüft, noch nicht an einem Fahrzeug.
 
 ## Unterstützte Datenbasis-Formate
 
@@ -500,7 +579,6 @@ Database Editor, Trace Viewer und Panel Viewer verwenden die Datenbasis, die im 
 - Es lassen sich mehrere Datenbasen gleichzeitig laden, auch gemischt aus DBC, ARXML und HTML (siehe "Datenbasen").
 - Signale zeigen den realen Wert (Faktor und Offset der Datenbasis; beim HTML-Message-Catalogue wird der Offset aus der Berechnung, z. B. `PH = (DEC - 100.0)`, gelesen). In der Trace-Tabelle steht hinter dem Wert der Rohwert in Hex, z. B. `22 °C (0x7A)`; die Grafik zeigt den realen Wert.
 - Zum Dekodieren werden die Datenbasen über die CAN-ID (Standard und Extended) mit den Frames des Traces verknüpft; eine Datenbasis mit CAN-Kanal nur mit Frames dieses Kanals. Kommt eine ID in mehreren Datenbasen für alle Kanäle vor, gilt die erste in der Liste.
-
 
 ## Unterstützte Trace-Formate
 
@@ -569,50 +647,3 @@ Mit **Rechtsklick → In Zwischenablage kopieren** kopierst du denselben Export 
 - CAN FD bleibt erhalten, auch bei Botschaften mit höchstens 8 Byte. Botschaften mit mehr als 8 Byte gelten immer als CAN FD. BUSMASTER, SavvyCAN-CSV und python-can SQLite kennzeichnen CAN FD nicht: Kurze CAN-FD-Botschaften aus diesen Quellen oder in BUSMASTER gespeichert gelten als klassisches CAN. CSV speichert das Kennzeichen in der Spalte `fd`.
 - Nicht jedes Format kann alles aufnehmen: SLCAN kennt nur einen Kanal; candump, SLCAN und PCAP speichern keine Richtung (Rx/Tx); BUSMASTER speichert Zeiten auf 0,1 ms, SLCAN auf 1 ms genau.
 - Formate mit Uhrzeit (z. B. ASC, BLF, candump, PCAP) bekommen den Messbeginn des geladenen Traces, ohne ihn den Zeitpunkt des Speicherns.
-
-
-## Plugins
-
-Plugins sind Python-Skripte. Sie können im Ordner `Plugins` (auch in Unterordnern) oder in einem beliebigen anderen Ordner liegen. Skripte aus `Plugins` speichert die Konfiguration mit relativem Pfad, alle anderen mit dem vollständigen Pfad; diese werden auf einem anderen Rechner nur unter demselben Pfad gefunden.
-
-### Einrichten
-
-Unter "Plugins > Plugins konfigurieren…" (Registerkarte "Plugins" im Fenster "Konfiguration") wird ein Skript ausgewählt und bekommt einen Namen. Optional lassen sich Argumente angeben (z. B. `--serve`).
-
-Der **Modus** legt fest, was das Skript bekommt:
-
-- **Trace übergeben:** den Pfad des geladenen Traces als letztes Argument, oder an der Stelle von `{trace}` in den Argumenten.
-- **Live-Modus:** die Botschaften der laufenden Aufzeichnung (Datenquelle "Live") und das Argument `--live`.
-- **Ohne Trace:** nur die angegebenen Argumente.
-
-### Plugins und Konfigurationen
-
-Die Plugins gehören zur jeweiligen Konfiguration (`.canconfig`), jede Konfiguration hat also ihre eigenen Plugins. Änderungen gelten sofort und werden mit "Konfiguration speichern" in der Datei gesichert. Die Plugins der aktuellen Konfiguration stehen im Menü "Plugins" zur Auswahl und im Statusfenster.
-
-### Ausführen
-
-Das Skript läuft im eigenen Ordner, seine Ausgabe erscheint in einem eigenen Fenster.
-
-### Live-Modus
-
-Das Skript wird einmal gestartet und liest von der Standardeingabe je Botschaft eine ASC-Zeile (CAN-FD-Botschaften als `CANFD`-Zeile).
-
-- Läuft schon eine Aufzeichnung, kommt zuerst das bisher Aufgezeichnete, dann jede neue Botschaft. Sonst wartet das Plugin, bis eine Aufzeichnung läuft.
-- Stop (oder das Papierkorb-Symbol im Trace Viewer) beendet die Eingabe, damit das Skript abschließen kann. Für eine neue Aufzeichnung wird das Plugin neu gestartet.
-- Ist ein CAN-Kanal gewählt, bekommt das Plugin nur diesen. Maßgeblich ist die Wahl beim Start des Plugins.
-- Bei sehr langen Aufzeichnungen sind die ältesten Botschaften nicht mehr vorhanden; darauf weist das Ausgabefenster hin. Es behält die letzten 20.000 Zeilen.
-- Ausgabezeilen dürfen mit ANSI-Codes eingefärbt werden, z. B. `ESC[31m` (rot) bis `ESC[0m`.
-
-Das Skript muss dafür den Live-Modus unterstützen: `--live` auswerten, `sys.stdin` zeilenweise lesen und die Ausgabe sofort schreiben.
-
-### OBD Fehlerspeicher
-
-`Plugins/OBD_DTC.py` liest über OBD-II den Fehlerspeicher eines Fahrzeugs beliebiger Marke aus. Gebraucht werden das Paket `python-OBD` (`pip3 install --user obd`, installieren auch die Skripte unter `Batch/01`) und ein ELM327-kompatibler Adapter (z. B. OBDLink MX+, ELM327 über USB oder Bluetooth) an der OBD-Buchse bei eingeschalteter Zündung. Einrichten unter "Plugins > Plugins konfigurieren…" mit Skript `OBD_DTC.py` und Modus **Ohne Trace**. Das Plugin öffnet ein eigenes Fenster.
-
-- **Verbinden:** Port und Baudrate stehen anfangs auf "Automatisch", das Protokoll auch. Mit **Demo** zeigt das Fenster Beispieldaten ohne Adapter.
-- **Fehlercodes:** gespeicherte (Mode 03), ausstehende (Mode 07) und permanente (Mode 0A) Codes, je Steuergerät, das antwortet (Motor, Getriebe, …). Die Beschreibung generischer Codes (P0xxx, P2xxx, U0xxx, …) kommt aus python-OBD und ist englisch, dazu zeigt das Fenster den Bereich nach dem Aufbau des Codes. Herstellerspezifische Codes (P1xxx, B1xxx, C1xxx, U1xxx, …) haben keine allgemeine Beschreibung.
-- **Fahrzeug und Status:** VIN mit Hersteller und Modelljahr, Kalibrierungs-IDs, Kontrollleuchte (MIL), Strecke und Zeit mit MIL bzw. seit dem Löschen, Readiness der Abgasüberwachungen und der Freeze Frame (Betriebswerte beim Speichern des Codes).
-- **Fehler löschen…** (Mode 04) löscht nach einer Rückfrage gespeicherte und ausstehende Codes, den Freeze Frame und die Readiness. Permanente Codes bleiben.
-- **Bericht speichern…** schreibt alles als Textdatei.
-
-Über OBD-II erreichbar sind nur die abgasrelevanten Steuergeräte. Airbag, Komfort- oder Karosseriesteuergeräte brauchen die Diagnose des Herstellers. Das Plugin wurde mit einem ELM327-Emulator und im Demo-Modus geprüft, noch nicht an einem Fahrzeug.

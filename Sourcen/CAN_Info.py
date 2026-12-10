@@ -311,7 +311,12 @@ class InfoWindow(object):
         tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         tree_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         tree.bind('<<TreeviewSelect>>', self.on_contents_select)
+        tree.bind('<<TreeviewOpen>>', lambda event: self.user_open.add(tree.focus()))
+        tree.bind('<<TreeviewClose>>', lambda event: self.user_open.discard(tree.focus()))
         self.headings = []  # (text index, tree item) in document order
+        self.chapter_of = {}  # tree item -> its chapter item
+        self.auto_open = None  # chapter opened by scrolling (closed again when another one is reached)
+        self.user_open = set()  # chapters opened by the user, they stay open
         self._syncing = False
         self._sync_job = None
 
@@ -435,12 +440,17 @@ class InfoWindow(object):
         tree = self.tree
         tree.delete(*tree.get_children())
         self.headings = []
+        self.chapter_of = {}
+        self.auto_open = None
+        self.user_open = set()
         chapter = ''
         for is_chapter, title, index in headings:
             parent = '' if is_chapter or not chapter else chapter
-            item = tree.insert(parent, tk.END, text=title, open=True)
+            # Chapters start closed; the one being read opens while scrolling (sync_contents).
+            item = tree.insert(parent, tk.END, text=title, open=False)
             if is_chapter:
                 chapter = item
+            self.chapter_of[item] = chapter or item
             self.headings.append((index, item))
 
     def on_contents_select(self, event=None):
@@ -468,6 +478,7 @@ class InfoWindow(object):
                 break
             current = item
         wanted = (current,) if current else ()
+        self._open_chapter(self.chapter_of.get(current))
         if self.tree.selection() != wanted:
             self._syncing = True
             try:
@@ -476,6 +487,19 @@ class InfoWindow(object):
                     self.tree.see(current)
             finally:
                 self.window.after_idle(self._end_sync)
+
+    def _open_chapter(self, chapter):
+        """Open the chapter being read and close the one opened before, unless the user opened it."""
+        if chapter == self.auto_open:
+            return
+        tree = self.tree
+        if self.auto_open and self.auto_open not in self.user_open and tree.exists(self.auto_open):
+            tree.item(self.auto_open, open=False)
+        if chapter and not tree.item(chapter, 'open'):
+            tree.item(chapter, open=True)
+            self.auto_open = chapter
+        else:
+            self.auto_open = None if chapter in self.user_open else chapter
 
     def _end_sync(self):
         self._syncing = False
