@@ -174,14 +174,20 @@ def workspace_info():
     if not path:
         chosen = load_settings(os.path.join(os.path.expanduser('~'), '.cantrix.json')).get('workspace')
         path, kind = (chosen, 'chosen') if isinstance(chosen, str) and chosen else (None, None)
-    if not path and not is_frozen():
-        path, kind = resource_dir(), 'project'
-    if not path and is_portable(program_location()):
-        path, kind = program_location(), 'portable'
-    if not path:
-        path, kind = default_workspace(), 'default'
-    _workspace.append((os.path.abspath(os.path.expanduser(path)), kind))
+    if path:
+        _workspace.append((os.path.abspath(os.path.expanduser(path)), kind))
+    else:
+        _workspace.append(natural_workspace())
     return _workspace[0]
+
+
+def natural_workspace():
+    """(folder, kind) without CANTRIX_WORKSPACE and without a chosen folder: 'project', 'portable' or 'default'."""
+    if not is_frozen():
+        return resource_dir(), 'project'
+    if is_portable(program_location()):
+        return program_location(), 'portable'
+    return default_workspace(), 'default'
 
 
 def workspace_dir():

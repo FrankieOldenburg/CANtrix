@@ -92,7 +92,7 @@ Your own files (databases, traces, panels, CAPL programs, plugins and configurat
 - **As app or executable** it is the folder `Documents/CANtrix`. On the first start CANtrix creates it and copies the examples into it (demo databases, traces and panels, the plugin “OBD trouble codes” (`Plugins/OBD_DTC.py`) and `Demo_config.canconfig`). Existing files are never overwritten, and deleted examples do not come back by themselves. New examples of a later version are added.
 - If there is already a folder `Database` next to the app or executable (e.g. after unpacking `CANtrix.zip`), CANtrix works in that folder.
 
-"File > Open work folder" shows the folder in Finder or Explorer, "File > Restore examples" copies missing examples again. "Settings > Choose work folder…" selects another folder; it applies from the next start.
+"File > Open work folder" shows the folder in Finder or Explorer, "File > Restore examples" copies missing examples again. "Settings > Choose work folder…" selects another folder; it applies from the next start and also when started from the sources.
 
 ### Building the app and executable
 

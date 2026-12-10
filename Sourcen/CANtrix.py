@@ -31,7 +31,7 @@ except ImportError:
 
 from CAN_Common import (ask_save_path, attach_dialog, C, FloatingPane, MessageIndex, Theme, apply_appearance, draw_new_icon, draw_open_icon, draw_save_icon,
                         icon_hue, icon_line, icon_page, initial_geometry, rounded_rect, is_dark_mode, load_settings, parse_dbc_environment, workspace_dir, relative_path, resolve_path, resource_dir, save_settings, set_dark_mode, window_geometry,
-                        default_workspace, workspace_info)
+                        natural_workspace, workspace_info)
 from CAN_Workspace import prepare_workspace, restore_examples
 from CAN_Generator import normalize_entries
 from CAN_Info import (VERSION, AboutWindow, InfoWindow, can_self_update, check_update, download_source,
@@ -1089,8 +1089,8 @@ if tk is not None:
                 messagebox.showerror(tr('Arbeitsordner'), tr('Der Ordner kann nicht benutzt werden: %s') % error,
                                      parent=self.root)
                 return
-            if os.path.normcase(path) == os.path.normcase(default_workspace()):
-                self.settings.pop('workspace', None)
+            if os.path.normcase(path) == os.path.normcase(natural_workspace()[0]):
+                self.settings.pop('workspace', None)  # the folder used anyway (sources: project, program: documents)
             else:
                 self.settings['workspace'] = path
             save_settings(self.settings, SETTINGS_PATH)
