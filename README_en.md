@@ -79,7 +79,7 @@ The menus:
 - **File:** new, load and save configuration, the recently used configurations, "Edit configuration…" (window "Configuration"), and databases, CAN traces and panel.
 - **View:** main window, Database Editor (Cmd/Ctrl+1), Trace Viewer (Cmd/Ctrl+2), Graph Viewer (Cmd/Ctrl+3), Panel Viewer (Cmd/Ctrl+4), plus "Docked view" and "Move to menu bar" or "Move to system tray".
 - **Tools:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) and Oscilloscope (Cmd/Ctrl+8).
-- **Measurement:** Start and Stop (like the toggle in the header), the data source Trace or Live, and "Select CAN channel…".
+- **Measurement:** Start and Stop (like the toggle in the header), the data source Trace or Live, "Select CAN channel…" and the submenu "Trigger": for the Logic Analyzer and the oscilloscope whether its trigger is armed (with the condition), off, or the window is closed; a click opens the window with its trigger dialog, "Switch all triggers off" switches both off.
 - **Settings:** first the sources of the live recording (CAN interface, Vector I/O, Shelly The Pill, TRACE32), then the appearance (Dark Mode, Language, Always fit panel size, Show Trixie).
 - **Plugins** and **Info** ("Find command…", help, update, about CANtrix).
 
@@ -96,7 +96,9 @@ The icons below "CANtrix" in the header:
 
 ![Main window with status & summary](Screenshots/en/main.png)
 
-The status overview can be clicked: when the mouse is over a row it is highlighted and the right side says what a click opens. Configuration → window "Configuration", plugins → page "Plugins", database → "Databases…", trace → "CAN traces…", panel → page "Panels", CAN channel → "Select CAN channel…", connection → "CAN interface…", Shelly → "Shelly The Pill…".
+The status overview can be clicked: when the mouse is over a row it is highlighted and the right side says what a click opens. Configuration → window "Configuration", plugins → page "Plugins", database → "Databases…", trace → "CAN traces…", panel → page "Panels", CAN channel → "Select CAN channel…", connection → "CAN interface…", Shelly → "Shelly The Pill…", active sources → page "Sources", trigger → menu of the triggers.
+
+The row **Active sources** names what is delivering data into the live recording right now: CAN with its interface (e.g. "CAN (Vector)") and Vector I/O while recording, Shelly, a running BLE scan and TRACE32; otherwise it says "None". While a trigger is armed, a row **Trigger** per trigger with window and condition follows.
 
 As long as neither a configuration nor databases, traces or panels are loaded, the **First steps** follow below the overview: "Add database" and "Open trace" open the window "Configuration" right with the file selection, "Load demo configuration" loads `Demo_config.canconfig` from the program folder (only if it exists).
 
@@ -365,7 +367,7 @@ Recording uses a USBtingo, a sigrok-pico or a Saleae Logic (field "Device"). The
 | Saleae Logic (Logic 8, Logic Pro 8, Logic Pro 16) | up to 16 inputs, each digital and analog, any signals | `logic2-automation` and the running Logic 2 software |
 
 - **Recording:** the red dot starts and the red square stops the recording; it is then shown.
-- **Trigger:** The flash icon opens a window to choose a CAN signal or an environment variable of the database (with search), a condition (`==`, `!=`, `<`, `>`) and a value (number or text of the value table). "Arm" then waits for the live data (data source Live with a running recording in the Trace Viewer, values of BLE Monitor and TRACE32); when the condition is met for the first time, the Logic Analyzer starts recording and the trigger switches off. While it is armed the icon is highlighted; "Trigger off" in the window switches it off. The setting is saved, the armed state is not. Signals are matched by CAN ID only, the CAN channel of the database is not taken into account.
+- **Trigger:** The flash icon opens a window to choose a CAN signal or an environment variable of the database (with search), a condition (`==`, `!=`, `<`, `>`) and a value (number or text of the value table). "Arm" then waits for the live data (data source Live with a running recording in the Trace Viewer, values of BLE Monitor and TRACE32); when the condition is met for the first time, the Logic Analyzer starts recording and the trigger switches off. While it is armed the icon is highlighted; "Trigger off" in the window switches it off. Armed triggers are also shown in the status overview and in "Measurement > Trigger" of the main window. The setting is saved, the armed state is not. Signals are matched by CAN ID only, the CAN channel of the database is not taken into account.
 - **USBtingo:** samples the level of the CAN RX line (like "USBtingoGUI > Logic"). If a live recording with the USBtingo is already running, its connection is shared, otherwise the window opens the USBtingo itself.
 - **CAN decoding (USBtingo only):** below the level are the individual bits (`CAN: Bits`, stuff bits blue) and the CAN fields (`CAN: Fields`: ID, control bits, data bytes `DB`, CRC, ACK, EOF; also CAN FD with bit rate switching). The CRC is shown but not checked. Bit rate, CAN FD and data rate (default from "Settings > CAN interface…") control the decoding; a change decodes again. At least 4 samples per bit are needed.
 

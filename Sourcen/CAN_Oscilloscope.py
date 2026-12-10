@@ -190,6 +190,7 @@ if tk is not None:
             trigger = saved('trigger')
             self.trigger_setting = dict(trigger) if isinstance(trigger, dict) else {}
             self.trigger = None
+            self.on_trigger_changed = None  # callback(): armed or switched off (CANtrix: menu Messung > Trigger)
             self.trigger_dialog = None
             self.trigger_text = tk.StringVar()
             set_text(self.trigger_text, 'Trigger…')
@@ -846,6 +847,8 @@ if tk is not None:
 
         def _set_trigger(self, trigger):
             self.trigger = trigger
+            if self.on_trigger_changed is not None:
+                self.on_trigger_changed()
             set_text(self.trigger_text, '⚡ Trigger' if trigger is not None else 'Trigger…')
             self.trigger_button.configure(style='Accent.TButton' if trigger is not None else 'TButton')
             if trigger is not None:

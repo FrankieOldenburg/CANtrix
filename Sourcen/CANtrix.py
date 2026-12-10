@@ -86,6 +86,8 @@ WINDOWS = (
 )
 TOOL_KEYS = ('generator', 'logic', 'ble', 'scope')  # windows in the menu 'Werkzeuge', the others in 'Ansicht'
 VIEWER_KEYS = ('trace_viewer', 'graph_viewer')  # the two windows of the shared trace viewer engine
+TRIGGER_KEYS = ('logic', 'scope')  # windows with a trigger (menu Messung > Trigger)
+INTERFACE_NAMES = {'vector': 'Vector', 'usbtingo': 'USBtingo', 'obdlink': 'OBDLink'}  # status "Aktive Quellen"
 
 
 def panel_key(index):
@@ -508,6 +510,11 @@ if tk is not None:
                                              command=self.change_source)
             measure_menu.add_separator()
             measure_menu.add_command(label=tr('CAN-Kanal auswählen…'), command=self.choose_channel)
+            measure_menu.add_separator()
+            # Triggers of the Logic Analyzer and the oscilloscope: rebuilt whenever the menu opens.
+            self.trigger_menu = tk.Menu(measure_menu, tearoff=False, postcommand=self._build_trigger_menu)
+            measure_menu.add_cascade(label=tr('Trigger'), menu=self.trigger_menu)
+            self._build_trigger_menu()
             menubar.add_cascade(label=tr('Messung'), menu=measure_menu)
 
             # Einstellungen: sources of the live recording, then the appearance.
@@ -818,6 +825,8 @@ if tk is not None:
                 tr('CAN-Kanal'): ('CAN-Kanal auswählen…', self.choose_channel),
                 tr('Verbindung'): ('CAN-Interface…', self.configure_recorder),
                 'Shelly': ('Shelly The Pill…', self.configure_shelly),
+                tr('Aktive Quellen'): ('Quellen', lambda: self.show_config('sources')),
+                'Trigger': ('Trigger', self._post_trigger_menu),
             }
             return actions.get(label)
 
@@ -1272,6 +1281,10 @@ if tk is not None:
                          'ok' if connected else ''))
             if self.shelly_text:
                 rows.append(('Shelly', self.shelly_text, {'connected': 'ok', 'error': 'error'}.get(self._shelly_state, '')))
+            sources = self._active_sources()
+            rows.append((tr('Aktive Quellen'), ' · '.join(sources) if sources else tr('Keine'),
+                         'ok' if sources else ''))
+            rows.extend(('Trigger', text, 'warn') for text in self._armed_triggers())
             rows.extend((tr('Hinweis'), error, 'error') for error in self.errors)
             self.status_rows = rows
             self._draw_status()
@@ -1279,6 +1292,80 @@ if tk is not None:
             if self._config_open():
                 self.config_window.panels.refresh()
                 self.config_window.sources.refresh()
+
+        def _active_sources(self):
+            """Inputs delivering data right now: CAN (and Vector I/O) while recording, Shelly, BLE scan, TRACE32."""
+            sources = []
+            viewer = self._viewer()
+            if self.recording():
+                interface = (viewer.connection if viewer is not None and viewer.connection else
+                             self.recorder_connection()).get('interface')
+                if interface != 'none':
+                    sources.append('CAN (%s)' % INTERFACE_NAMES.get(interface, interface))
+                    if self.vector_io and interface == 'vector':
+                        sources.append('Vector I/O')
+            if self.shelly_reader is not None:
+                sources.append('Shelly')
+            ble = self.windows.get('ble')
+            if ble is not None and getattr(ble[1], 'scanner', None) is not None:
+                sources.append('BLE')
+            if viewer is not None and getattr(viewer, '_debug_poller', None) is not None:
+                sources.append('TRACE32')
+            return sources
+
+        def _trigger_apps(self):
+            """(key, title, app or None) for the windows with a trigger (Logic Analyzer, oscilloscope)."""
+            return [(key, title, self.windows[key][1] if key in self.windows else None)
+                    for key, title in WINDOWS if key in TRIGGER_KEYS]
+
+        def _armed_triggers(self):
+            """Texts of the armed triggers, e.g. "Logic Analyzer: DriveStatus.DriveMode == Sport"."""
+            texts = []
+            for _key, title, app in self._trigger_apps():
+                trigger = getattr(app, 'trigger', None)
+                if trigger is not None:
+                    texts.append('%s: %s' % (tr(title), trigger.description()))
+            return texts
+
+        def _build_trigger_menu(self):
+            """Menu 'Messung > Trigger': per window its trigger (armed with its condition, off, window closed); a
+            click opens the window and its trigger dialog. At the end: switch all off."""
+            menu = self.trigger_menu
+            menu.delete(0, tk.END)
+            armed = False
+            for key, title, app in self._trigger_apps():
+                trigger = getattr(app, 'trigger', None)
+                if trigger is not None:
+                    armed = True
+                    text = tr('%s: scharf – %s') % (tr(title), trigger.description())
+                elif app is not None:
+                    text = tr('%s: aus') % tr(title)
+                else:
+                    text = tr('%s: Fenster geschlossen') % tr(title)
+                menu.add_command(label=text, command=lambda key=key: self.open_trigger(key))
+            menu.add_separator()
+            menu.add_command(label=tr('Alle Trigger ausschalten'), command=self.disarm_triggers,
+                             state=tk.NORMAL if armed else tk.DISABLED)
+
+        def _post_trigger_menu(self):
+            """Click on the trigger row of the status overview: the trigger menu at the pointer."""
+            self._build_trigger_menu()
+            try:
+                self.trigger_menu.tk_popup(self.root.winfo_pointerx(), self.root.winfo_pointery())
+            finally:
+                self.trigger_menu.grab_release()
+
+        def open_trigger(self, key):
+            """Open the window (if needed) and its trigger dialog."""
+            self.show_window(key)
+            if key in self.windows:
+                app = self.windows[key][1]
+                self.root.after_idle(app.open_trigger)
+
+        def disarm_triggers(self):
+            for _key, _title, app in self._trigger_apps():
+                if app is not None and getattr(app, 'trigger', None) is not None:
+                    app._set_trigger(None)
 
         def _connection_status(self, text):
             """Connection status of the recording (from the Recorder), shown in the status overview."""
@@ -1623,6 +1710,7 @@ if tk is not None:
                     app.on_export = self._logic_exported
                     app.set_database(self.database)  # signals for the trigger
                     app.config_name = lambda: config_name(self.config_path)
+                    app.on_trigger_changed = self.render_status
                 elif key == 'ble':
                     from CAN_BLEMonitor import BLEMonitorApp
                     app = BLEMonitorApp(window, settings=settings)
@@ -1630,10 +1718,12 @@ if tk is not None:
                     app.on_variables = self.set_ble_variables
                     app.on_values = self._ble_samples
                     app.on_scan_started = self._ble_scan_started
+                    app.on_scanning = self.render_status
                 elif key == 'scope':
                     from CAN_Oscilloscope import OscilloscopeApp
                     app = OscilloscopeApp(window, settings=settings)
                     app.set_database(self.database)  # signals for the trigger
+                    app.on_trigger_changed = self.render_status
                 elif key in VIEWER_KEYS:
                     from CAN_TraceViewer import TraceViewerApp
                     section = 'trace' if key == 'trace_viewer' else 'graph'
@@ -1650,6 +1740,7 @@ if tk is not None:
                         engine.connection = self.recorder_connection()
                         engine.on_source_changed = self._source_rejected
                         engine.on_running_changed = self._recording_changed
+                        engine.on_debugger_changed = self.render_status
                         engine.on_live_recorded = self._plugin_frames
                         engine.on_live_cleared = self._plugins_end_recording
                         engine.on_connection_status = self._connection_status
@@ -2116,6 +2207,7 @@ if tk is not None:
             self._update_recording_buttons()
             self._live_running = running
             self._update_shelly()
+            self.render_status()  # active sources
             if running:
                 for run in self._live_plugins():
                     run.begin_recording()
@@ -2448,6 +2540,8 @@ if tk is not None:
                     pane.destroy()
                 except tk.TclError:
                     pass
+            if key in TRIGGER_KEYS or key == 'ble':
+                self.render_status()  # its trigger or scan is gone
             return True
 
         def _remember_window(self, key, app):

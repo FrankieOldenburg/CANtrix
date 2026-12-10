@@ -79,7 +79,7 @@ Die Menüs:
 - **Datei:** Konfiguration neu, laden, speichern, die zuletzt verwendeten Konfigurationen, "Konfiguration bearbeiten…" (Fenster "Konfiguration") sowie Datenbasen, CAN-Traces und Panel.
 - **Ansicht:** Hauptfenster, Database Editor (Cmd/Ctrl+1), Trace Viewer (Cmd/Ctrl+2), Graph Viewer (Cmd/Ctrl+3), Panel Viewer (Cmd/Ctrl+4), dazu "Gedockte Ansicht" und "In die Menüleiste" bzw. "In den Infobereich (Systemtray)".
 - **Werkzeuge:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) und Oszilloskop (Cmd/Ctrl+8).
-- **Messung:** Start und Stop (wie der Umschalter in der Kopfleiste), die Datenquelle Trace oder Live und "CAN-Kanal auswählen…".
+- **Messung:** Start und Stop (wie der Umschalter in der Kopfleiste), die Datenquelle Trace oder Live, "CAN-Kanal auswählen…" und das Untermenü "Trigger": je Logic Analyzer und Oszilloskop, ob sein Trigger scharf ist (mit Bedingung), aus ist oder das Fenster geschlossen ist; ein Klick öffnet das Fenster mit seinem Trigger-Dialog, "Alle Trigger ausschalten" schaltet beide ab.
 - **Einstellungen:** zuerst die Quellen der Live-Aufzeichnung (CAN-Interface, Vector I/O, Shelly The Pill, TRACE32), danach die Darstellung (Dark Mode, Sprache, Panel Größe immer optimal, Trixie anzeigen).
 - **Plugins** und **Info** ("Befehl suchen…", Hilfe, Update, Über CANtrix).
 
@@ -96,7 +96,9 @@ Die Symbole unter "CANtrix" in der Kopfleiste:
 
 ![Hauptfenster mit Status & Zusammenfassung](Screenshots/de/main.png)
 
-Die Statusübersicht lässt sich anklicken: Fährt die Maus über eine Zeile, wird sie hinterlegt und rechts steht, was ein Klick öffnet. Konfiguration → Fenster "Konfiguration", Plugins → Seite "Plugins", Datenbasis → "Datenbasen…", Trace → "CAN-Traces…", Panel → Seite "Panels", CAN-Kanal → "CAN-Kanal auswählen…", Verbindung → "CAN-Interface…", Shelly → "Shelly The Pill…".
+Die Statusübersicht lässt sich anklicken: Fährt die Maus über eine Zeile, wird sie hinterlegt und rechts steht, was ein Klick öffnet. Konfiguration → Fenster "Konfiguration", Plugins → Seite "Plugins", Datenbasis → "Datenbasen…", Trace → "CAN-Traces…", Panel → Seite "Panels", CAN-Kanal → "CAN-Kanal auswählen…", Verbindung → "CAN-Interface…", Shelly → "Shelly The Pill…", Aktive Quellen → Seite "Quellen", Trigger → Menü der Trigger.
+
+Die Zeile **Aktive Quellen** nennt, was gerade Daten in die Live-Aufzeichnung liefert: CAN mit der Schnittstelle (z. B. "CAN (Vector)") und Vector I/O während der Aufzeichnung, Shelly, ein laufender BLE-Scan und TRACE32; sonst steht dort "Keine". Ist ein Trigger scharf, steht je Trigger eine Zeile **Trigger** mit Fenster und Bedingung darunter.
 
 Solange weder eine Konfiguration noch Datenbasen, Traces oder Panels geladen sind, stehen unter der Übersicht die **Ersten Schritte**: "Datenbasis hinzufügen" und "Trace öffnen" öffnen das Fenster "Konfiguration" gleich mit der Dateiauswahl, "Demo-Konfiguration laden" lädt `Demo_config.canconfig` aus dem Programmordner (nur wenn sie vorhanden ist).
 
@@ -367,7 +369,7 @@ Aufgezeichnet wird wahlweise mit einem USBtingo, einem sigrok-pico oder einem Sa
 | Saleae Logic (Logic 8, Logic Pro 8, Logic Pro 16) | bis 16 Eingänge, je digital und analog, beliebige Signale | `logic2-automation` und die laufende Software Logic 2 |
 
 - **Aufzeichnen:** roter Punkt startet, rotes Quadrat beendet die Aufzeichnung; danach wird sie angezeigt.
-- **Trigger:** Das Blitz-Symbol öffnet ein Fenster, in dem ein CAN-Signal oder eine Umgebungsvariable der Datenbasis gewählt (mit Suche), eine Bedingung (`==`, `!=`, `<`, `>`) und ein Wert angegeben wird (Zahl oder Text der Wertetabelle). "Scharf schalten" wartet dann auf die Live-Daten (Datenquelle Live mit laufender Aufzeichnung im Trace Viewer, Werte von BLE Monitor und TRACE32); ist die Bedingung zum ersten Mal erfüllt, startet die Aufzeichnung des Logic Analyzers und der Trigger schaltet sich aus. Solange er scharf ist, ist das Symbol hervorgehoben; "Trigger aus" im Fenster schaltet ihn ab. Die Einstellung wird gespeichert, der scharfe Zustand nicht. Signale werden nur über die CAN-ID zugeordnet, der CAN-Kanal der Datenbasis wird nicht beachtet.
+- **Trigger:** Das Blitz-Symbol öffnet ein Fenster, in dem ein CAN-Signal oder eine Umgebungsvariable der Datenbasis gewählt (mit Suche), eine Bedingung (`==`, `!=`, `<`, `>`) und ein Wert angegeben wird (Zahl oder Text der Wertetabelle). "Scharf schalten" wartet dann auf die Live-Daten (Datenquelle Live mit laufender Aufzeichnung im Trace Viewer, Werte von BLE Monitor und TRACE32); ist die Bedingung zum ersten Mal erfüllt, startet die Aufzeichnung des Logic Analyzers und der Trigger schaltet sich aus. Solange er scharf ist, ist das Symbol hervorgehoben; "Trigger aus" im Fenster schaltet ihn ab. Scharfe Trigger zeigen auch die Statusübersicht und "Messung > Trigger" im Hauptfenster. Die Einstellung wird gespeichert, der scharfe Zustand nicht. Signale werden nur über die CAN-ID zugeordnet, der CAN-Kanal der Datenbasis wird nicht beachtet.
 - **USBtingo:** tastet den Pegel der CAN-RX-Leitung ab (wie "USBtingoGUI > Logic"). Läuft schon eine Live-Aufzeichnung mit dem USBtingo, wird deren Verbindung mitbenutzt, sonst öffnet das Fenster den USBtingo selbst.
 - **CAN-Dekodierung (nur USBtingo):** unter dem Pegelverlauf stehen die einzelnen Bits (`CAN: Bits`, Stuff-Bits blau) und die CAN-Felder (`CAN: Fields`: ID, Steuerbits, Datenbytes `DB`, CRC, ACK, EOF; auch CAN FD mit Bitratenumschaltung). Die CRC wird angezeigt, aber nicht geprüft. Bitrate, CAN FD und Datenrate (Vorgabe aus "Einstellungen > CAN-Interface…") bestimmen das Dekodieren; eine Änderung dekodiert neu. Nötig sind mindestens 4 Abtastwerte je Bit.
 

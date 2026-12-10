@@ -728,6 +728,7 @@ if tk is not None:
             self._live_last_page = 0
             self._live_signature = None
             self.on_connection_status = None  # callback(text or None): connection status of the recording (status overview)
+            self.on_debugger_changed = None  # callback(): TRACE32 reading started or stopped (status of CANtrix)
             self.on_running_changed = None  # callback(running): recording started or stopped (Start/Stop in the main window)
             self.on_live_recorded = None  # callback(frames): frames just added to the recording (live plugins)
             self.on_live_cleared = None  # callback(): the recording is forgotten, its time starts again
@@ -1068,6 +1069,8 @@ if tk is not None:
                 self._set_debug_status('idle', 'TRACE32 verbindet …')
                 self._debug_poller = T32Poller(self.debugger_settings, self._debug_queue)
                 self._debug_poller.start()
+                if self.on_debugger_changed is not None:
+                    self.on_debugger_changed()
             elif not wanted:
                 self._stop_debugger()
 
@@ -1078,6 +1081,8 @@ if tk is not None:
                 self._debug_poller = None
                 self._debug_queue = queue.Queue()  # ignore messages from the previous worker
                 self._set_debug_status(None)
+                if self.on_debugger_changed is not None:
+                    self.on_debugger_changed()
 
         def _set_debug_status(self, state, message='', *args):
             self._debug_state = state

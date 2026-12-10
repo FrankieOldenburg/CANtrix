@@ -303,6 +303,7 @@ if tk is not None:
             self.on_variables = None  # takes over a changed list of them; None: no variables (standalone)
             self.on_values = None  # gets the values of the variables while scanning (see variable_samples)
             self.on_scan_started = None  # callback(): a scan starts (CANtrix switches to Live)
+            self.on_scanning = None  # callback(): a scan started or ended (CANtrix: status "Aktive Quellen")
             self.received = collections.Counter()  # address -> packets since the list was cleared
             self.queue = queue.Queue()
             self.scanner = None
@@ -478,6 +479,8 @@ if tk is not None:
             self.error = None
             set_text(self.status, 'Scan läuft …')
             self._update_buttons()
+            if self.on_scanning is not None:
+                self.on_scanning()
 
         def stop_scan(self):
             if self.scanner is not None:
@@ -511,6 +514,8 @@ if tk is not None:
                 self._show_detail()
             if stopped:
                 self.scanner = None
+                if self.on_scanning is not None:
+                    self.on_scanning()
                 if self.error is None and error is None:
                     set_text(self.status, 'Scan beendet')
             if error is not None:

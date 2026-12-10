@@ -23,6 +23,9 @@ def menu_commands(menubar, skip=()):
     commands = []
 
     def walk(menu, path):
+        post = str(menu.cget('postcommand'))
+        if post:  # menus built when opened (e.g. Messung > Trigger)
+            menu.tk.call(post)
         last = menu.index(tk.END)
         if last is None:
             return

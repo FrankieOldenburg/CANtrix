@@ -552,6 +552,7 @@ if tk is not None:
             trigger = self.settings.get('trigger')
             self.trigger_setting = dict(trigger) if isinstance(trigger, dict) else {}
             self.trigger = None
+            self.on_trigger_changed = None  # callback(): armed or switched off (CANtrix: menu Messung > Trigger)
             self.trigger_dialog = None
             self.status = tk.StringVar()
             self.theme = Theme(root)
@@ -951,6 +952,8 @@ if tk is not None:
         def _set_trigger(self, trigger):
             self.trigger = trigger
             self.buttons['trigger'].event_generate('<<IconRefresh>>')
+            if self.on_trigger_changed is not None:
+                self.on_trigger_changed()
             if trigger is not None:
                 set_text(self.status, 'Warte auf Trigger: %s', trigger.description())
             elif self.recording is None and not self.busy:
