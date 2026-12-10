@@ -1044,6 +1044,42 @@ def _all_widgets(widget):
             yield grandchild
 
 
+# ---------------------------------------------------------------- playing a trace
+
+PLAY_GAP_SECONDS = 2.0  # while playing, a gap without data longer than this (real time at the speed) is skipped
+PLAY_LEAD_SECONDS = 0.5  # real time left before the next data after a skipped gap
+
+
+def next_time_after(items, moment, key=None):
+    """First time after moment in a list sorted by time (key gives the time of an item), or None."""
+    low, high = 0, len(items)
+    while low < high:
+        middle = (low + high) // 2
+        value = items[middle] if key is None else key(items[middle])
+        if value <= moment:
+            low = middle + 1
+        else:
+            high = middle
+    if low >= len(items):
+        return None
+    return items[low] if key is None else key(items[low])
+
+
+def skip_gap(moment, speed, sequences):
+    """Time to continue playing at: moment, or shortly before the next data when it is more than
+    PLAY_GAP_SECONDS (real time at this speed) away. Traces aligned by their absolute start time can lie days
+    apart; without this the playing would run through the empty time for hours.
+
+    sequences: [(items sorted by time, key or None)], e.g. the frames with their time and environment values."""
+    if not speed or speed == float('inf'):
+        return moment
+    upcoming = [value for value in (next_time_after(items, moment, key) for items, key in sequences)
+                if value is not None]
+    if upcoming and min(upcoming) - moment > PLAY_GAP_SECONDS * speed:
+        return min(upcoming) - PLAY_LEAD_SECONDS * speed
+    return moment
+
+
 # ---------------------------------------------------------------- JS-compatible helpers
 
 def decode_text(data):

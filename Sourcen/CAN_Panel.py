@@ -32,7 +32,7 @@ except ImportError:
     tk = None
 
 from CAN_Common import C, Theme, apply_appearance, database_id, initial_geometry, normalize_id, rounded_rect, \
-    window_geometry
+    skip_gap, window_geometry
 from CAN_Language import load_language, set_text, tr
 from CAN_TraceViewer import DASH, Frame, SignalDecoder, de_int, fmt, read_database, read_trace
 
@@ -43,6 +43,12 @@ MAX_SCALE = 1.5  # the layout grows (up to this factor) until all labels fit
 SPEEDS = ('0.5×', '1×', '2×', '5×', '10×', '100×', '1000×', '∞')  # ∞ = unendlich: sofort bis zum Ende
 DEFAULT_SPEED = '100×'
 PLAY_INTERVAL = 40  # ms between two frames while playing
+
+
+
+def _frame_time(frame):
+    return frame.time
+
 
 # Panel Designer type (last part of the .NET type name) -> kind of element drawn here
 CONTROL_KINDS = {
@@ -724,6 +730,7 @@ if tk is not None:
             speed = self.speed()
             moment = float('inf') if speed == float('inf') else self.moment + (now - self._play_last) * speed
             self._play_last = now
+            moment = skip_gap(moment, speed, self._play_sequences())
             _, end = self._playback_range()
             if moment >= end:
                 self._play_job = None
@@ -732,6 +739,13 @@ if tk is not None:
                 return
             self.set_time(moment)
             self._play_job = self.root.after(PLAY_INTERVAL, self._play_step)
+
+        def _play_sequences(self):
+            """Times with data while playing (for skip_gap): the frames and the values of the linked controls."""
+            frames = (self.trace or {}).get('frames') or []
+            sequences = [(frames, _frame_time)] if frames else []
+            sequences.extend((source.times, None) for source in self.sources.values() if source.times)
+            return sequences
 
         def stop(self):
             if self._play_job is not None:

@@ -31,7 +31,7 @@ except ImportError:
 
 from CAN_Common import (ask_save_path, attach_dialog, C, FloatingPane, MessageIndex, Theme, apply_appearance, draw_new_icon, draw_open_icon, draw_save_icon,
                         icon_hue, icon_line, icon_page, initial_geometry, rounded_rect, is_dark_mode, load_settings, parse_dbc_environment, workspace_dir, relative_path, resolve_path, resource_dir, save_settings, set_dark_mode, window_geometry,
-                        natural_workspace, workspace_info)
+                        natural_workspace, skip_gap, workspace_info)
 from CAN_Workspace import prepare_workspace, restore_examples
 from CAN_Generator import normalize_entries
 from CAN_Info import (VERSION, AboutWindow, InfoWindow, can_self_update, check_update, download_source,
@@ -288,6 +288,14 @@ def config_types():
 def config_name(path):
     """Name of a configuration file without folder and extension, '' if there is none."""
     return os.path.splitext(os.path.basename(path or ''))[0]
+
+
+def _frame_time(frame):
+    return frame.time
+
+
+def _value_time(value):
+    return value[0]  # (time, text) of an environment variable
 
 
 def existing_file(path):
@@ -1953,9 +1961,17 @@ if tk is not None:
 
         # ------------------------------------------------------------ time without a Panel Viewer
 
+        def _local_sequences(self):
+            """Times with data in the trace (frames and values of environment variables), each sorted by time."""
+            trace = self.trace or {}
+            sequences = [(trace['frames'], _frame_time)] if trace.get('frames') else []
+            sequences.extend((values, _value_time) for values in (trace.get('environment') or {}).values() if values)
+            return sequences
+
         def _local_range(self):
-            frames = (self.trace or {}).get('frames') or []
-            return (frames[0].time, frames[-1].time) if frames else (0.0, 0.0)
+            """First and last time with data (frames and environment variables, e.g. a trace of Shelly values)."""
+            times = [key(items[index]) for items, key in self._local_sequences() for index in (0, -1)]
+            return (min(times), max(times)) if times else (0.0, 0.0)
 
         def _local_set(self, moment):
             t0, t1 = self._local_range()
@@ -1985,6 +2001,7 @@ if tk is not None:
             speed = self._local_speed()
             moment = float('inf') if speed == float('inf') else self._local_moment + (now - self._local_last) * speed
             self._local_last = now
+            moment = skip_gap(moment, speed, self._local_sequences())  # e.g. days between two aligned traces
             _, end = self._playback_range()
             if moment >= end:
                 self._local_job = None
