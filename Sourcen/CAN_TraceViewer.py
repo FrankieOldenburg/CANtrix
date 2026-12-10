@@ -1122,7 +1122,7 @@ if tk is not None:
             pane, bar = self._pane(parent, 'Trace')
             self.trace_pane = pane
             self.theme.bar_label(bar, self.trace_count)
-            ttk.Label(bar, text=tr('Fenster')).pack(side=tk.LEFT, padx=(12, 4), pady=2)
+            ttk.Label(bar, text=tr('Ansicht')).pack(side=tk.LEFT, padx=(12, 4), pady=2)
             self.trace_combo = ttk.Combobox(bar, textvariable=self.trace_choice, state='readonly', width=3,
                                             values=[str(number + 1) for number in range(GRAPH_COUNT)])
             self.trace_combo.pack(side=tk.LEFT, pady=2)
@@ -1205,7 +1205,7 @@ if tk is not None:
             self.graph_pane = pane
             self.picker_button = ttk.Button(bar, text=tr('Signalauswahl'), command=self.open_picker)
             self.picker_button.pack(side=tk.LEFT, padx=4, pady=2)
-            ttk.Label(bar, text=tr('Fenster')).pack(side=tk.LEFT, padx=(12, 4), pady=2)
+            ttk.Label(bar, text=tr('Ansicht')).pack(side=tk.LEFT, padx=(12, 4), pady=2)
             self.graph_combo = ttk.Combobox(bar, textvariable=self.graph_choice, state='readonly', width=3,
                                             values=[str(number + 1) for number in range(GRAPH_COUNT)])
             self.graph_combo.pack(side=tk.LEFT, pady=2)

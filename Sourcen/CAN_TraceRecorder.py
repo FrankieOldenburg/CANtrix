@@ -368,7 +368,7 @@ def open_bus(connection):
     """Open the selected interface with the settings used by both recording and connection tests."""
     connection = normalize_connection(connection)
     if connection["interface"] == "none":
-        raise RuntimeError(tr("Kein CAN-Interface eingestellt (Einstellungen > CAN Trace Recorder)."))
+        raise RuntimeError(tr("Kein CAN-Interface eingestellt (Einstellungen > CAN-Interface…)."))
     if can is None:
         raise RuntimeError(tr("Der Trace Recorder benötigt python-can (%s).") % CAN_IMPORT_ERROR)
     if connection["interface"] == "obdlink":
@@ -494,7 +494,7 @@ class Recorder(object):
         self.root = root
         self.status_var = status_var
         # Connection settings (channel, bitrate, serial number, data rate, mode); the analyser sets them
-        # from "Einstellungen > CAN Trace Recorder". serial None = any device.
+        # from "Einstellungen > CAN-Interface…". serial None = any device.
         self.connection = normalize_connection()
         self.on_data = on_data
         self.on_live = None
@@ -530,12 +530,12 @@ class Recorder(object):
         reader = self.reader
         bus = reader.bus if reader is not None else None
         if reader is not None and reader.connection['interface'] == 'none':
-            raise RuntimeError(tr("Kein CAN-Interface eingestellt (Einstellungen > CAN Trace Recorder)."))
+            raise RuntimeError(tr("Kein CAN-Interface eingestellt (Einstellungen > CAN-Interface…)."))
         if bus is None:
             raise RuntimeError(tr("Nicht verbunden: Aufzeichnung (Datenquelle Live) starten."))
         fd = len(data) > 8
         if fd and not reader.fd:
-            raise RuntimeError(tr("Mehr als 8 Datenbytes brauchen CAN FD (Einstellungen > CAN Trace Recorder)."))
+            raise RuntimeError(tr("Mehr als 8 Datenbytes brauchen CAN FD (Einstellungen > CAN-Interface…)."))
         message = can.Message(arbitration_id=identifier, data=bytes(data), is_extended_id=extended,
                               is_fd=fd, bitrate_switch=fd)
         try:

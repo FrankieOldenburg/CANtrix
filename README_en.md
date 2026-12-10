@@ -21,7 +21,7 @@ Recording in the Trace Viewer (data source "Live") needs python-can. It can be i
 pip3 install --user python-can
 ```
 
-Depending on the CAN device (chosen under "Settings > CAN Trace Recorder > Interface") you also need:
+Depending on the CAN device (chosen under "Settings > CAN interface… > Interface") you also need:
 
 - **Vector devices (VN, VX, VH, … – any model the Vector driver supports):** the Vector driver (Vector XL Driver Library, vxlapi64.dll), Windows only.
 - **USBtingo:** the plugin `python-can-usbtingo` and, on macOS, the libusb library (Windows includes it); no separate driver is needed.
@@ -74,12 +74,21 @@ The scripts under `Batch/03` build the app or executable for the current operati
 
 Databases, CAN traces and panel are opened only in the main window, through the menu "File" or the icons in the header. Database Editor, Trace Viewer and Panel Viewer are opened through the menu "View" and all use the same databases and the same trace.
 
+The menus:
+
+- **File:** new, load and save configuration, the recently used configurations, and databases, CAN traces and panel.
+- **View:** main window, Database Editor (Cmd/Ctrl+1), Trace Viewer (Cmd/Ctrl+2), Graph Viewer (Cmd/Ctrl+3), Panel Viewer (Cmd/Ctrl+4), plus "Docked view" and "Move to menu bar" or "Move to system tray".
+- **Tools:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) and Oscilloscope (Cmd/Ctrl+8).
+- **Measurement:** Start and Stop (like the toggle in the header), the data source Trace or Live, and "Select CAN channel…".
+- **Settings:** first the sources of the live recording (CAN interface, Vector I/O, Shelly The Pill, TRACE32), then the appearance (Dark Mode, Language, Always fit panel size, Show Trixie).
+- **Plugins** and **Info**.
+
 The icons below "CANtrix" in the header:
 
 - The first three create a new configuration, load a configuration and save it (without a loaded configuration you are asked for a file name).
 - The next three open the windows "Databases" and "CAN traces" and a panel.
 - The icons to their right open Database Editor, Trace Viewer (table), Graph Viewer (graph), Panel Viewer, Generator, Logic Analyzer, BLE Monitor, and Oscilloscope.
-- Next comes the Start/Stop toggle (at rest the triangle to start; while recording or playing the highlighted square to stop) and the data source toggle: it shows the active source, Trace (page) or Live (radio waves, highlighted); next to it "Offline" (Trace) or "Online" (Live) is shown; a click switches to the other one. An icon that cannot be used stays grey.
+- Next comes the Start/Stop toggle (at rest the triangle to start; while recording or playing the highlighted square to stop) and the data source toggle: it shows the active source, Trace (page) or Live (radio waves, highlighted); next to it "Trace" or "Live" is shown; a click switches to the other one. An icon that cannot be used stays grey.
 - On the right are the time slider, time, speed and the checkbox "Follow the Trace Viewer cursor".
 
 ![Main window with status & summary](Screenshots/en/main.png)
@@ -143,7 +152,7 @@ CAN errors (error frames) appear in red in time order between the frames: "ERR" 
 
 ![Trace Viewer and Graph Viewer: trace table with environment variables, an expanded message and remarks from rules, graph with two cursors](Screenshots/en/trace_viewer.png)
 
-"Signal selection" in the title row of the Graph Viewer opens a window of its own with all signals, grouped by message (name and ID, collapsed at first). Then follow the group "Digital and analog signals" (environment variables of the inputs and outputs, e.g. `IO_VN1600_1_DIN0`, `IO_VN1600_1_AIN`) and, if there are any, the group "Environment variables" with all others. A click on a signal adds it to the graph or removes it; the search shows only matching signals and expands their groups. "Reset" removes all signals from the graph. With the "Window" selector in the title row of the graph you can create up to 5 graph windows; only one is shown at a time. Each has its own signals, zoom and cursors, all saved in the configuration. Likewise the trace area has a "Window" selector with up to 5 trace windows (each with its own view, filter, page, checkboxes and expanded messages). Environment variables can also be switched on and off in the trace table via the column "Graph". A single signal can also be removed directly in the graph: right-click in its lane, then "Remove "name" from the graph".
+"Signal selection" in the title row of the Graph Viewer opens a window of its own with all signals, grouped by message (name and ID, collapsed at first). Then follow the group "Digital and analog signals" (environment variables of the inputs and outputs, e.g. `IO_VN1600_1_DIN0`, `IO_VN1600_1_AIN`) and, if there are any, the group "Environment variables" with all others. A click on a signal adds it to the graph or removes it; the search shows only matching signals and expands their groups. "Reset" removes all signals from the graph. With the "View" selector in the title row of the graph you can create up to 5 graph views; only one is shown at a time. Each has its own signals, zoom and cursors, all saved in the configuration. Likewise the trace area has a "View" selector with up to 5 trace views (each with its own view, filter, page, checkboxes and expanded messages). Environment variables can also be switched on and off in the trace table via the column "Graph". A single signal can also be removed directly in the graph: right-click in its lane, then "Remove "name" from the graph".
 
 ![Signal selection grouped by message](Screenshots/en/signal_selection.png)
 
@@ -161,11 +170,11 @@ With the button "Description" in the title row of the trace section, the table s
 
 Your own remarks on CAN frames and values of environment variables are in the column "Remark" right after "Data". A double-click in this column (or right-click > "Edit remark…") opens an entry field; Enter keeps the text, Escape drops it, an empty text or "Delete remark" removes the remark. The text field above the table also finds remarks. The button "Remarks" in the title row hides the column (on by default, saved per trace window). The remarks are saved with "Save as…" in a file of their own next to the trace: `<name of the trace>_remarks.json` (e.g. `drive.asc` → `drive_remarks.json`; with a selected range only its remarks). When a trace is loaded, this file is read as well and every remark is assigned to the right row again by time stamp, ID and channel or name of the environment variable, also when the trace was saved in another format. For a loaded trace every change is written to its remarks file at once (with several traces to the file of the trace the row comes from); remarks on a live recording are saved with "Save as…". Remarks created automatically from rules are described in the chapter “Comment Rules”.
 
-"Settings > CAN Trace Viewer" selects the CAN channel shown by the Trace Viewer (or "All channels"). The choice is saved in the configuration. If a loaded trace contains only one channel, it is selected automatically.
+"Measurement > Select CAN channel…" selects the CAN channel shown by the Trace Viewer (or "All channels"). The choice is saved in the configuration. If a loaded trace contains only one channel, it is selected automatically.
 
 In the main window, **Trace/Live** switches the Trace Viewer and Panel Viewer between the loaded trace and live recording. **Start** opens the Trace Viewer if needed and starts recording via Vector, USBtingo, or OBDLink / ELM327. The table and graph follow the recording until you page back or zoom. **Fit X** resumes following. The recorder keeps up to 100,000 CAN frames. Switching to **Trace** stops recording. The recording remains available under **Live** until the next start. **Clear** discards the live recording even while it is running and resets its time base.
 
-In **Settings → CAN Trace Recorder**, choose the interface and bit rates. For Vector, **Find devices** fills in the selected adapter’s serial number and channel. For USBtingo, leave the USB serial number blank to use the first device. The OBD interface uses a serial port. With **No CAN interface** the live recording runs without a CAN device (and without python-can) and records only environment variables, for example from Shelly The Pill, the BLE Monitor or TRACE32. These options are saved in the application settings.
+In **Settings → CAN interface…**, choose the interface and bit rates. For Vector, **Find devices** fills in the selected adapter’s serial number and channel. For USBtingo, leave the USB serial number blank to use the first device. The OBD interface uses a serial port. With **No CAN interface** the live recording runs without a CAN device (and without python-can) and records only environment variables, for example from Shelly The Pill, the BLE Monitor or TRACE32. These options are saved in the application settings.
 
 **Test connection** shows the result in the dialog. The indicator is grey before and during the test, green on success, and red on failure.
 
@@ -226,7 +235,7 @@ The rules are saved on every change next to the trace in `<name of the trace>_ru
 
 ### OBDLink MX+ and ELM327
 
-In **Settings → CAN Trace Recorder**, select **OBDLink / ELM327** and enter the serial port, for example `/dev/cu.OBDLinkMX…` on macOS or `COM7` on Windows. The serial baud rate (default 115200) is separate from the CAN bit rate. The adapter must be available as a serial port. For source runs, the scripts under `Batch/01` install `pyserial`.
+In **Settings → CAN interface…**, select **OBDLink / ELM327** and enter the serial port, for example `/dev/cu.OBDLinkMX…` on macOS or `COM7` on Windows. The serial baud rate (default 115200) is separate from the CAN bit rate. The adapter must be available as a serial port. For source runs, the scripts under `Batch/01` install `pyserial`.
 
 **Test connection** checks adapter communication and starts the passive monitor, including on an idle CAN bus. Live recording captures Classical CAN data frames on one channel. Generator sends briefly interrupt monitoring. ELM327 firmware without USER1 support uses standard protocols at 250 or 500 kbit/s. In that case, the active protocol determines which identifier width can be received.
 
@@ -234,17 +243,17 @@ The computer timestamps incoming frames. Serial and Bluetooth delays affect timi
 
 ### Vector I/O
 
-**Settings > Vector I/O Configuration** configures the CH5 pins of a VN1640 or VN1640A. In **Overview**, select an adapter discovered by the Vector XL Driver or enter its serial number manually. The cycle time is configurable from 1 to 100 ms. In **Pin configuration**, you can enable and name the analog input, both digital inputs, and the digital output individually.
+**Settings > Vector I/O Configuration…** configures the CH5 pins of a VN1640 or VN1640A. In **Overview**, select an adapter discovered by the Vector XL Driver or enter its serial number manually. The cycle time is configurable from 1 to 100 ms. In **Pin configuration**, you can enable and name the analog input, both digital inputs, and the digital output individually.
 
 **OK** generates a separate DBC for the enabled pins and loads it into the current configuration. The device, pin, and cycle settings are saved in the `.canconfig`. This dialog provides configuration and DBC definitions. Cyclic hardware sampling and output are outside its current scope.
 
 ### Shelly The Pill
 
-**Settings > Shelly The Pill** adds a Shelly The Pill with the Analog 0–30 V add-on as an input of the live recording: the analog input (`voltmeter:200`, 0–30 V) and both digital inputs (`input:201`, `input:202`). The dialog has the IP address of the Pill, **Check device** (shows firmware and current values), **Set up Pill** (sets the mode `analog_in` with two digital inputs if the Pill is configured differently), the report threshold of the analog input (0.05–5 V; the Pill does not report smaller changes), and a check box with the environment variable name for each input.
+**Settings > Shelly The Pill…** adds a Shelly The Pill with the Analog 0–30 V add-on as an input of the live recording: the analog input (`voltmeter:200`, 0–30 V) and both digital inputs (`input:201`, `input:202`). The dialog has the IP address of the Pill, **Check device** (shows firmware and current values), **Set up Pill** (sets the mode `analog_in` with two digital inputs if the Pill is configured differently), the report threshold of the analog input (0.05–5 V; the Pill does not report smaller changes), and a check box with the environment variable name for each input.
 
 ![Shelly The Pill dialog](Screenshots/en/shelly.png)
 
-Without a CAN device, choose the interface **No CAN interface** under **Settings → CAN Trace Recorder**.
+Without a CAN device, choose the interface **No CAN interface** under **Settings → CAN interface…**.
 
 **OK** creates a DBC `Database/Shelly/Shelly-Pill-<configuration>.dbc` with the environment variables (digital ones with the values Low/High) and loads it into the configuration; the settings are saved in the `.canconfig`. While the live recording runs, CANtrix connects to the Pill over WebSocket (`ws://<IP>/rpc`), reads the current values and then receives every change. The values appear in the Trace Viewer as environment variables, in the graph, in linked panels, and for the triggers of the Logic Analyzer and the oscilloscope. The connection status is shown in the status overview (row "Shelly"); if the connection drops, CANtrix reconnects every 2 s.
 
@@ -252,7 +261,7 @@ The time stamp of a change is the measurement time of the Pill (`ts`, clock via 
 
 ### TRACE32 variables
 
-In the live state the Trace Viewer can also read variables of a running Lauterbach TRACE32 debugger and show them in the trace table (checkbox "TRACE32" in the title row of the trace area, settings under "Settings > TRACE32").
+In the live state the Trace Viewer can also read variables of a running Lauterbach TRACE32 debugger and show them in the trace table (checkbox "TRACE32" in the title row of the trace area, settings under "Settings > TRACE32…").
 
 **Requirements**
 
@@ -273,7 +282,7 @@ Host and port in the dialog must match; for a local connection use `localhost` a
 
 **Entering and reading variables**
 
-1. Set the checkbox "TRACE32". Without variables the dialog opens, otherwise use "Settings > TRACE32".
+1. Set the checkbox "TRACE32". Without variables the dialog opens, otherwise use "Settings > TRACE32…".
 2. Enter host, port, variables (one per line or comma separated, e.g. `Status_st.externalTemperature_f32`) and the polling interval in milliseconds (default 100).
 3. Start the recording in the main window (data source "Live"). Values are read only while recording.
 
@@ -291,7 +300,7 @@ When a value changes, a row is created (green, "T32" in the column ID, the value
 
 - Connection error in the status line: check the RCL configuration, host, port and firewall.
 - "ERR: …" as value: check the expression or symbol; for a structure enter a single field.
-- No CAN reception: check the Vector driver, device, channel and bit rate (see Installation and "Settings > CAN Trace Recorder").
+- No CAN reception: check the Vector driver, device, channel and bit rate (see Installation and "Settings > CAN interface…").
 
 ### Panel Viewer
 
@@ -315,9 +324,9 @@ Moving the mouse over an element shows in the status bar what it is linked to an
 
 ### Generator
 
-"View > Generator" (or the icon in the header) opens the window "CAN Generator" for sending CAN messages. "Add message" opens a selection of the messages of the database (search field, multiple selection); the entry gets their ID and length, the data is 0. "Empty message" creates a free entry (directly without a database). A right click on a frame row of the trace table ("Add to generator"; also on a signal row below it) takes over ID and data of the frame. The ID is shown as `0x…`; input with or without `0x` is read as hexadecimal. Each entry has:
+"Tools > Generator" (or the icon in the header) opens the window "CAN Generator" for sending CAN messages. "Add message" opens a selection of the messages of the database (search field, multiple selection); the entry gets their ID and length, the data is 0. "Empty message" creates a free entry (directly without a database). A right click on a frame row of the trace table ("Add to generator"; also on a signal row below it) takes over ID and data of the frame. The ID is shown as `0x…`; input with or without `0x` is read as hexadecimal. Each entry has:
 
-- ID and data (hexadecimal). If the ID is in the database its name is shown, and "Signals…" opens a dialog in which the physical values of the signals are entered (a selection for value tables); the data is calculated from them. IDs above 0x7FF are sent as extended frames, more than 8 bytes as CAN FD (needs the CAN FD mode under "Settings > CAN Trace Recorder").
+- ID and data (hexadecimal). If the ID is in the database its name is shown, and "Signals…" opens a dialog in which the physical values of the signals are entered (a selection for value tables); the data is calculated from them. IDs above 0x7FF are sent as extended frames, more than 8 bytes as CAN FD (needs the CAN FD mode under "Settings > CAN interface…").
 - "Send" sends once. With a key (a character or a name such as `F5`, `space`) the message is sent when the key is pressed in the window (not while the cursor is in an input field).
 - "Cyclic" sends repeatedly at the set interval (period, unit ms); "Stop cyclic sending" stops all of them. An error ends cyclic sending.
 
@@ -325,9 +334,9 @@ Messages are sent over the connection of the recording: choose the data source "
 
 ### Logic Analyzer
 
-"View > Logic Analyzer" opens a window laid out like PulseView: the time axis on top, below it one row per channel.
+"Tools > Logic Analyzer" opens a window laid out like PulseView: the time axis on top, below it one row per channel.
 
-Recording uses a USBtingo, a sigrok-pico or a Saleae Logic (field "Device"). The recording is stored as a Sigrok file (`.sr`). "Test connection" checks whether the chosen device can be reached: for the USBtingo as under "Settings > CAN Trace Recorder" (find and open the device), for the sigrok-pico the port and the identification of the firmware (with the number of channels), for the Saleae Logic the connection to Logic 2 and the devices it reports.
+Recording uses a USBtingo, a sigrok-pico or a Saleae Logic (field "Device"). The recording is stored as a Sigrok file (`.sr`). "Test connection" checks whether the chosen device can be reached: for the USBtingo as under "Settings > CAN interface…" (find and open the device), for the sigrok-pico the port and the identification of the firmware (with the number of channels), for the Saleae Logic the connection to Logic 2 and the devices it reports.
 
 | Device | Channels | Needs |
 |---|---|---|
@@ -338,7 +347,7 @@ Recording uses a USBtingo, a sigrok-pico or a Saleae Logic (field "Device"). The
 - **Recording:** the red dot starts and the red square stops the recording; it is then shown.
 - **Trigger:** The flash icon opens a window to choose a CAN signal or an environment variable of the database (with search), a condition (`==`, `!=`, `<`, `>`) and a value (number or text of the value table). "Arm" then waits for the live data (data source Live with a running recording in the Trace Viewer, values of BLE Monitor and TRACE32); when the condition is met for the first time, the Logic Analyzer starts recording and the trigger switches off. While it is armed the icon is highlighted; "Trigger off" in the window switches it off. The setting is saved, the armed state is not. Signals are matched by CAN ID only, the CAN channel of the database is not taken into account.
 - **USBtingo:** samples the level of the CAN RX line (like "USBtingoGUI > Logic"). If a live recording with the USBtingo is already running, its connection is shared, otherwise the window opens the USBtingo itself.
-- **CAN decoding (USBtingo only):** below the level are the individual bits (`CAN: Bits`, stuff bits blue) and the CAN fields (`CAN: Fields`: ID, control bits, data bytes `DB`, CRC, ACK, EOF; also CAN FD with bit rate switching). The CRC is shown but not checked. Bit rate, CAN FD and data rate (default from "Settings > CAN Trace Recorder") control the decoding; a change decodes again. At least 4 samples per bit are needed.
+- **CAN decoding (USBtingo only):** below the level are the individual bits (`CAN: Bits`, stuff bits blue) and the CAN fields (`CAN: Fields`: ID, control bits, data bytes `DB`, CRC, ACK, EOF; also CAN FD with bit rate switching). The CRC is shown but not checked. Bit rate, CAN FD and data rate (default from "Settings > CAN interface…") control the decoding; a change decodes again. At least 4 samples per bit are needed.
 
 **sigrok-pico**
 
@@ -385,7 +394,7 @@ A Logic 8, Logic Pro 8 or Logic Pro 16 from Saleae. CANtrix does not talk to the
 
 ### BLE Monitor
 
-"View > BLE Monitor" shows the received Bluetooth Low Energy advertising packets: time, address, name, RSSI, TX power, manufacturer (company ID) and data. This needs `bleak` (`pip3 install --user bleak`); no CAN interface is required.
+"Tools > BLE Monitor" shows the received Bluetooth Low Energy advertising packets: time, address, name, RSSI, TX power, manufacturer (company ID) and data. This needs `bleak` (`pip3 install --user bleak`); no CAN interface is required.
 
 - **Scanning:** the triangle starts and the square stops the scan. With "Duration (s)" it ends on its own (empty = until stopped). "Passive scan" is not available on macOS and not on every system.
 - **View:** "Devices" shows one row per address with the latest packet and the count, "Packets" every packet (at most 2000 rows). Clicking a row shows all of its data below. A right click on a row takes the packet's address, name or service UUID into the filter.
@@ -393,13 +402,13 @@ A Logic 8, Logic Pro 8 or Logic Pro 16 from Saleae. CANtrix does not talk to the
 - **Explanation:** the column next to the data and the area below describe what the data contain, as far as the format is known: Apple (e.g. Nearby Info, Handoff, Find My, AirPods), iBeacon, Microsoft, Eddystone, and well-known Bluetooth services. Apple does not publish its format; these statements are based on reverse engineering and can be incomplete or wrong. Encrypted content cannot be read; for unknown data the column stays empty.
 - **Saving:** writes the filtered packets as CSV (separator `;`). The latest 20000 packets are kept.
 - **Environment variables:** a right click on a row creates environment variables for the device, one by one or all: `Address_RSSI`, `Address_Name`, `Address_TX_Power` and `Address_Anzahl` (count). Only the first 10 characters of the address go into the name (special characters become `_`, a leading digit gets a `_` in front); if two addresses start alike, the second device gets `_2` behind the address part. A check mark shows that the variable exists; clicking it again removes it. CANtrix writes them to `Database/BLE/BLE-Monitor-<configuration>.dbc` and adds the file to the databases; save the configuration to keep it.
-- **Online:** starting a scan switches CANtrix to the data source "Live" (online). It stays there when the scan ends.
+- **Live:** starting a scan switches CANtrix to the data source "Live". It stays there when the scan ends.
 - **Live values:** while scanning, the variables receive the values of the packets (independent of the filters; the count starts when the list is cleared). With the data source "Live" they are shown by the Panel Viewer and the Trace Viewer (table with the check mark for environment variables, graph; value changes only). The signal selection of the graph offers all environment variables of the databases there, also before their first value. Start is not needed; it clears the recording as usual.
 - **macOS:** a device UUID is shown instead of the MAC address. On the first scan Bluetooth has to be allowed (System Settings > Privacy & Security > Bluetooth).
 
 ### Oscilloscope
 
-"View > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The model is recognized from `*IDN?` when connecting, even if the device adds a suffix to the model name.
+"Tools > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The model is recognized from `*IDN?` when connecting, even if the device adds a suffix to the model name.
 
 **Supported models** (models whose number ends in 2, e.g. DSOX4022A or RTB2002, have 2 channels, the others 4; the window shows only as many channel cards as the device has):
 
@@ -424,10 +433,10 @@ Only the DSOX4024A has been tested with real hardware. The other Keysight models
 
 ### Appearance and language
 
-- "View > Move to menu bar" (macOS) or "View > Move to system tray" (Windows) hides all windows and shows the CANtrix icon in the menu bar or system tray. Its menu opens the main window, Database Editor, Trace Viewer, Graph Viewer, Panel Viewer, Generator, Logic Analyzer and the plugins of the configuration. Below them are Start, Stop, Online and Offline and the submenu "Settings". Each window opens on its own, without the main window. A docked view is suspended meanwhile and restored when leaving; open windows are reopened then (an existing live recording is lost after a confirmation). On macOS the Dock icon disappears while no window is open. Closing the main window then only hides it; "Quit" ends the program. "Leave menu bar" or "Leave system tray" brings the windows back. CANtrix always starts normally.
+- "View > Move to menu bar" (macOS) or "View > Move to system tray" (Windows) hides all windows and shows the CANtrix icon in the menu bar or system tray. Its menu opens the main window, Database Editor, Trace Viewer, Graph Viewer, Panel Viewer, Generator, Logic Analyzer and the plugins of the configuration. Below them are Start, Stop, Trace and Live and the submenu "Settings" (with "Select CAN channel…"). Each window opens on its own, without the main window. A docked view is suspended meanwhile and restored when leaving; open windows are reopened then (an existing live recording is lost after a confirmation). On macOS the Dock icon disappears while no window is open. Closing the main window then only hides it; "Quit" ends the program. "Leave menu bar" or "Leave system tray" brings the windows back. CANtrix always starts normally.
 - "View > Docked view" shows the status summary, Database Editor, Trace Viewer and Panel Viewer not as separate windows but as windows inside the main window. They can be moved by the title bar, resized at the edges and corners, maximised with the square (also by double-clicking the title bar) and closed with the cross; a click brings a window to the front. The status summary comes back through "View > Main window". Position and size of the windows, including the status summary, are stored per configuration. Switching reopens open windows in the other form (a running recording or playing ends). Auxiliary windows such as the signal selection stay separate windows.
-- "View > Dark Mode" switches all windows between a light and a dark design. Dark mode is the default.
-- "View > Language" switches the user interface between German and English. As long as nothing has been chosen there, the language follows the operating system: German if the system language is German, otherwise English (also if the system language cannot be determined).
+- "Settings > Dark Mode" switches all windows between a light and a dark design. Dark mode is the default.
+- "Settings > Language" switches the user interface between German and English. As long as nothing has been chosen there, the language follows the operating system: German if the system language is German, otherwise English (also if the system language cannot be determined).
 - Both settings are kept for the next start.
 
 "Info > Help" shows this description in the program.

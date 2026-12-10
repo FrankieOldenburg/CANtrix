@@ -346,8 +346,8 @@ if tk is not None:
                 'record_stopped': ('Aufzeichnung gestoppt. Die Bits dürfen kurz verschnaufen.',),
                 'play_started': ('Trace läuft. Ich reise mit Lichtgeschwindigkeit durch die Bits!',),
                 'play_stopped': ('Zeitreise pausiert. Mir war sowieso schon schwindelig.',),
-                'online': ('Online-Modus gestartet. Ohren auf: Die Bits funken!',),
-                'offline': ('Offline-Modus aktiviert. Zeit für eine kleine Bit-Pause.',),
+                'online': ('Live-Modus gestartet. Ohren auf: Die Bits funken!',),
+                'offline': ('Trace-Modus aktiviert. Zeit für eine kleine Bit-Pause.',),
             }
             choices = phrases.get(event)
             if choices:

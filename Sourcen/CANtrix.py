@@ -81,6 +81,7 @@ WINDOWS = (
     ('ble', 'BLE Monitor'),
     ('scope', 'Oszilloskop'),
 )
+TOOL_KEYS = ('generator', 'logic', 'ble', 'scope')  # windows in the menu 'Werkzeuge', the others in 'Ansicht'
 VIEWER_KEYS = ('trace_viewer', 'graph_viewer')  # the two windows of the shared trace viewer engine
 
 
@@ -455,41 +456,55 @@ if tk is not None:
             file_menu.add_command(label=tr('Beenden'), accelerator=label + '+Q' if aqua else '', command=self.close)
             menubar.add_cascade(label=tr('Datei'), menu=file_menu)
 
-            settings_menu = tk.Menu(menubar, tearoff=False)
-            settings_menu.add_command(label=tr('CAN Trace Viewer'), command=self.choose_channel)
-            settings_menu.add_command(label=tr('CAN Trace Recorder'), command=self.configure_recorder)
-            settings_menu.add_command(label=tr('Vector I/O Configuration'), command=self.configure_vector_io)
-            settings_menu.add_command(label=tr('Shelly The Pill'), command=self.configure_shelly)
-            settings_menu.add_command(label=tr('TRACE32'), command=self.configure_debugger)
-            menubar.add_cascade(label=tr('Einstellungen'), menu=settings_menu)
-
+            # Ansicht: the main windows; Werkzeuge: measuring tools; both with Cmd/Ctrl+1…8 (WINDOWS order).
             window_menu = tk.Menu(menubar, tearoff=False)
             window_menu.add_command(label=tr('Hauptfenster'), command=self.show_main_window)
             window_menu.add_separator()
-            for key, title in WINDOWS:
-                window_menu.add_command(label=tr(title), command=lambda key=key: self.show_window(key))
+            tool_menu = tk.Menu(menubar, tearoff=False)
+            window_keys = []
+            for number, (key, title) in enumerate(WINDOWS, 1):
+                menu = tool_menu if key in TOOL_KEYS else window_menu
+                menu.add_command(label=tr(title), accelerator='%s+%d' % (label, number),
+                                 command=lambda key=key: self.show_window(key))
+                window_keys.append((str(number), lambda key=key: self.show_window(key)))
             window_menu.add_separator()
-            source_menu = tk.Menu(window_menu, tearoff=False)
-            for value, text in SOURCES:
-                source_menu.add_radiobutton(label=text, value=value, variable=self.source, command=self.change_source)
-            window_menu.add_cascade(label=tr('Datenquelle'), menu=source_menu)
-            window_menu.add_separator()
-            window_menu.add_checkbutton(label=tr('Panel Größe immer optimal'), variable=self.panel_fit,
-                                        command=self.toggle_panel_fit)
             window_menu.add_checkbutton(label=tr('Gedockte Ansicht'), variable=self.docked, command=self.toggle_docked)
-            window_menu.add_checkbutton(label='Dark Mode', variable=self.dark_var, command=self.toggle_dark_mode)
-            language_menu = tk.Menu(window_menu, tearoff=False)
-            for code, name in LANGUAGES:
-                language_menu.add_checkbutton(label=name, variable=self.language_vars[code],
-                                              command=lambda code=code: self.change_language(code))
-            window_menu.add_cascade(label=tr('Sprache'), menu=language_menu)
-            window_menu.add_checkbutton(label=tr('Trixie anzeigen'), variable=self.trixie_enabled,
-                                         command=self.toggle_trixie)
             if CAN_Tray.AVAILABLE:
-                window_menu.add_separator()
                 label_text = tr('In die Menüleiste') if aqua else tr('In den Infobereich (Systemtray)')
                 window_menu.add_checkbutton(label=label_text, variable=self.tray_var, command=self.toggle_tray)
             menubar.add_cascade(label=tr('Ansicht'), menu=window_menu)
+            menubar.add_cascade(label=tr('Werkzeuge'), menu=tool_menu)
+
+            # Messung: Start/Stop (entries 0 and 1, state in _update_recording_buttons), data source, CAN channel.
+            measure_menu = self.measure_menu = tk.Menu(menubar, tearoff=False)
+            measure_menu.add_command(label=tr('Start'), command=self.start_recording)
+            measure_menu.add_command(label=tr('Stop'), command=self.stop_recording)
+            measure_menu.add_separator()
+            for value, text in SOURCES:
+                measure_menu.add_radiobutton(label=text, value=value, variable=self.source,
+                                             command=self.change_source)
+            measure_menu.add_separator()
+            measure_menu.add_command(label=tr('CAN-Kanal auswählen…'), command=self.choose_channel)
+            menubar.add_cascade(label=tr('Messung'), menu=measure_menu)
+
+            # Einstellungen: sources of the live recording, then the appearance.
+            settings_menu = tk.Menu(menubar, tearoff=False)
+            settings_menu.add_command(label=tr('CAN-Interface…'), command=self.configure_recorder)
+            settings_menu.add_command(label=tr('Vector I/O Configuration…'), command=self.configure_vector_io)
+            settings_menu.add_command(label=tr('Shelly The Pill…'), command=self.configure_shelly)
+            settings_menu.add_command(label=tr('TRACE32…'), command=self.configure_debugger)
+            settings_menu.add_separator()
+            settings_menu.add_checkbutton(label='Dark Mode', variable=self.dark_var, command=self.toggle_dark_mode)
+            language_menu = tk.Menu(settings_menu, tearoff=False)
+            for code, name in LANGUAGES:
+                language_menu.add_checkbutton(label=name, variable=self.language_vars[code],
+                                              command=lambda code=code: self.change_language(code))
+            settings_menu.add_cascade(label=tr('Sprache'), menu=language_menu)
+            settings_menu.add_checkbutton(label=tr('Panel Größe immer optimal'), variable=self.panel_fit,
+                                          command=self.toggle_panel_fit)
+            settings_menu.add_checkbutton(label=tr('Trixie anzeigen'), variable=self.trixie_enabled,
+                                          command=self.toggle_trixie)
+            menubar.add_cascade(label=tr('Einstellungen'), menu=settings_menu)
 
             self.plugin_menu = tk.Menu(menubar, tearoff=False)
             self.plugin_menu.add_command(label=tr('Plugins konfigurieren…'), command=self.configure_plugins)
@@ -503,7 +518,8 @@ if tk is not None:
 
             self.shortcuts = [('<%s-%s>' % (mod, key), command) for key, command in (
                 ('n', self.new_config), ('d', self.configure_databases), ('o', self.configure_traces), ('p', self.open_panel),
-                ('l', self.load_config_dialog), ('s', self.save_config))]
+                ('l', self.load_config_dialog), ('s', self.save_config))] + [
+                ('<%s-Key-%s>' % (mod, key), command) for key, command in window_keys]
             self.attach_menu(self.root)
             self.update_recent_menu()
             self.update_plugin_menu()
@@ -607,11 +623,11 @@ if tk is not None:
             source = self.source.get()
             items.extend((None, ('Start', self.start_recording, {'enabled': can_start}),
                           ('Stop', self.stop_recording, {'enabled': running}),
-                          ('Online', lambda: self._tray_source('live'), {'checked': source == 'live'}),
-                          ('Offline', lambda: self._tray_source('trace'), {'checked': source != 'live'})))
-            settings = (('CAN Trace Viewer', self.choose_channel), ('CAN Trace Recorder', self.configure_recorder),
-                        ('Vector I/O Configuration', self.configure_vector_io), ('Shelly The Pill', self.configure_shelly),
-                        ('TRACE32', self.configure_debugger))
+                          ('Trace', lambda: self._tray_source('trace'), {'checked': source != 'live'}),
+                          ('Live', lambda: self._tray_source('live'), {'checked': source == 'live'})))
+            settings = (('CAN-Kanal auswählen…', self.choose_channel), ('CAN-Interface…', self.configure_recorder),
+                        ('Vector I/O Configuration…', self.configure_vector_io),
+                        ('Shelly The Pill…', self.configure_shelly), ('TRACE32…', self.configure_debugger))
             items.extend((None, (tr('Einstellungen'),
                                  [(tr(label), lambda command=command: self._tray_dialog(command))
                                   for label, command in settings])))
@@ -811,16 +827,16 @@ if tk is not None:
                 toolbar, lambda canvas, color: (draw_source_live_icon if self.source.get() == 'live'
                                                 else draw_source_trace_icon)(canvas, color),
                 lambda: self._choose_source('trace' if self.source.get() == 'live' else 'live'),
-                lambda: tr('Online (Live) – Klick: Offline (Trace)') if self.source.get() == 'live'
-                else tr('Offline (Trace) – Klick: Online (Live)'),
+                lambda: tr('Datenquelle Live – Klick: Trace') if self.source.get() == 'live'
+                else tr('Datenquelle Trace – Klick: Live'),
                 active=lambda: self.source.get() == 'live')
             self.source_button.pack(side=tk.LEFT, padx=(0, 6))
-            self.source_text = tk.StringVar(value=tr('Online') if self.source.get() == 'live' else tr('Offline'))
-            ttk.Label(toolbar, textvariable=self.source_text, width=7, foreground=C.MUTED).pack(side=tk.LEFT)
+            self.source_text = tk.StringVar(value='Live' if self.source.get() == 'live' else 'Trace')
+            ttk.Label(toolbar, textvariable=self.source_text, width=6, foreground=C.MUTED).pack(side=tk.LEFT)
             for variable in (self.run_var, self.source):
                 variable.trace_add('write', lambda *args: self._refresh_toolbar_icons())
             self.source.trace_add('write', lambda *args: self.source_text.set(
-                tr('Online') if self.source.get() == 'live' else tr('Offline')))
+                'Live' if self.source.get() == 'live' else 'Trace'))
             # Time of the Panel Viewer (trace state): slider, time, speed, follow the cursor of the Trace Viewer.
             self.follow_box = ttk.Checkbutton(toolbar, text=tr('Cursor des Trace Viewers folgen'),
                                               variable=self.follow_var, command=self._remember_time_settings)
@@ -1755,6 +1771,8 @@ if tk is not None:
                 self.speed_box.configure(state='readonly' if active else 'disabled')
                 self.run_var.set('start' if running else 'stop')
                 self.run_button.state(['!disabled'] if running or can_start else ['disabled'])
+                self.measure_menu.entryconfigure(0, state=tk.NORMAL if can_start else tk.DISABLED)
+                self.measure_menu.entryconfigure(1, state=tk.NORMAL if running else tk.DISABLED)
             except tk.TclError:  # the main window is being closed
                 pass
 
@@ -1901,14 +1919,14 @@ if tk is not None:
             return channels
 
         def choose_channel(self):
-            """Menu 'Einstellungen > CAN-Kanal auswählen…': small modal dialog with a selection box."""
+            """Menu 'Messung > CAN-Kanal auswählen…': small modal dialog with a selection box."""
             ChannelDialog(self.root, self.channel_choices(), self.channel, self.set_channel)
 
         def recorder_connection(self):
             return normalize_connection(self.settings.get('recorder'))
 
         def configure_recorder(self):
-            """Menu 'Einstellungen > CAN Trace Recorder': modal dialog for channel, bitrate, serial number, data rate."""
+            """Menu 'Einstellungen > CAN-Interface…': modal dialog for channel, bitrate, serial number, data rate."""
             RecorderDialog(self.root, self.recorder_connection(), self.set_recorder_connection, self.test_recorder)
 
         def configure_vector_io(self):
@@ -2798,7 +2816,7 @@ if tk is not None:
             self.on_test = on_test
             window = self.window = tk.Toplevel(parent)
             apply_appearance(window)
-            window.title('CAN Trace Recorder')
+            window.title(tr('CAN-Interface'))
             window.resizable(False, False)
             attach_dialog(window, parent)
             theme = Theme(window)
@@ -2998,7 +3016,7 @@ if tk is not None:
             except ValueError:
                 timing = {}
             if not timing:
-                messagebox.showinfo('CAN Trace Recorder',
+                messagebox.showinfo(tr('CAN-Interface'),
                                     tr('Für diese Bitraten ergibt sich kein ganzzahliges Vector-Timing.'),
                                     parent=self.window)
                 return

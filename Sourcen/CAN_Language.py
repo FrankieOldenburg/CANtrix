@@ -354,8 +354,8 @@ DE = {
 
 EN = {
     'Hallo! Ich bin Trixie, deine CAN-Koboldin.': 'Hi! I’m Trixie, your CAN gremlin.',
-    'Online-Modus gestartet': 'Online mode started',
-    'Offline-Modus aktiviert': 'Offline mode enabled',
+    'Live-Modus gestartet': 'Live mode started',
+    'Trace-Modus aktiviert': 'Trace mode enabled',
     'Konfiguration wird geladen …': 'Loading configuration …',
     'Daten werden geladen …': 'Loading data …',
     'Huch! Beim Laden ist etwas schiefgelaufen.': 'Oops! Something went wrong while loading.',
@@ -379,8 +379,8 @@ EN = {
     'Aufzeichnung gestoppt. Die Bits dürfen kurz verschnaufen.': 'Recording stopped. The bits can catch their breath.',
     'Trace läuft. Ich reise mit Lichtgeschwindigkeit durch die Bits!': 'Trace is playing. I’m travelling through the bits at light speed!',
     'Zeitreise pausiert. Mir war sowieso schon schwindelig.': 'Time travel paused. I was getting dizzy anyway.',
-    'Online-Modus gestartet. Ohren auf: Die Bits funken!': 'Online mode started. Ears up: the bits are talking!',
-    'Offline-Modus aktiviert. Zeit für eine kleine Bit-Pause.': 'Offline mode enabled. Time for a little bit break.',
+    'Live-Modus gestartet. Ohren auf: Die Bits funken!': 'Live mode started. Ears up: the bits are talking!',
+    'Trace-Modus aktiviert. Zeit für eine kleine Bit-Pause.': 'Trace mode enabled. Time for a little bit break.',
     'Datenbasen-Fenster wieder da. Ich suche die Bits!': 'Database window is back. I’m hunting for bits!',
     'Datenbasen-Fenster geöffnet. Wer findet die meisten Signale?': 'Database window opened. Who can find the most signals?',
     'Trace-Auswahl wieder geöffnet. Auf zur Zeitreise!': 'Trace selection is back. Let’s time travel!',
@@ -410,8 +410,8 @@ EN = {
     'Gesendet: 0x%s (%s×)': 'Sent: 0x%s (%s×)',
     'Zum Generator hinzufügen': 'Add to generator',
     'Nicht verbunden: Aufzeichnung (Datenquelle Live) starten.': 'Not connected: start the recording (data source Live).',
-    'Mehr als 8 Datenbytes brauchen CAN FD (Einstellungen > CAN Trace Recorder).':
-        'More than 8 data bytes need CAN FD (Settings > CAN Trace Recorder).',
+    'Mehr als 8 Datenbytes brauchen CAN FD (Einstellungen > CAN-Interface…).':
+        'More than 8 data bytes need CAN FD (Settings > CAN interface…).',
     'Senden fehlgeschlagen: %s': 'Sending failed: %s',
     'Senden nicht bestätigt: Kein anderer Teilnehmer quittiert die Nachricht (Verkabelung, Bitrate und Abschlusswiderstände prüfen).':
         'Sending not confirmed: no other node acknowledges the message (check wiring, bit rate and termination).',
@@ -660,10 +660,11 @@ EN = {
     'CAN-Fehler': 'CAN errors',
     'Löschen': 'Clear',
     'Der gewählte Bereich enthält keine Frames.': 'The selected range contains no frames.',
-    'Online (Live) – Klick: Offline (Trace)': 'Online (Live) – click: Offline (Trace)',
-    'Offline (Trace) – Klick: Online (Live)': 'Offline (Trace) – click: Online (Live)',
-    'Online': 'Online',
-    'Offline': 'Offline',
+    'Datenquelle Live – Klick: Trace': 'Data source Live – click: Trace',
+    'Datenquelle Trace – Klick: Live': 'Data source Trace – click: Live',
+    'Werkzeuge': 'Tools',
+    'Messung': 'Measurement',
+    'CAN-Interface…': 'CAN interface…',
     'TRACE32': 'TRACE32',
     'TRACE32-Variablen': 'TRACE32 variables',
     'TRACE32 Host': 'TRACE32 host',
@@ -812,7 +813,7 @@ EN = {
     # CAN_TraceRecorder.py
     'Kein CAN-Interface': 'No CAN interface',
     'Läuft ohne CAN-Interface': 'Running without CAN interface',
-    'Kein CAN-Interface eingestellt (Einstellungen > CAN Trace Recorder).': 'No CAN interface selected (Settings > CAN Trace Recorder).',
+    'Kein CAN-Interface eingestellt (Einstellungen > CAN-Interface…).': 'No CAN interface selected (Settings > CAN interface…).',
     'Kein CAN-Interface: aufgezeichnet werden nur Umgebungsvariablen (Shelly, BLE, TRACE32).': 'No CAN interface: only environment variables are recorded (Shelly, BLE, TRACE32).',
     'Ohne CAN-Interface zeichnet Start nur Umgebungsvariablen auf (Shelly The Pill, BLE Monitor, TRACE32).': 'Without a CAN interface, Start records only environment variables (Shelly The Pill, BLE Monitor, TRACE32).',
     'Typ': 'Type',
