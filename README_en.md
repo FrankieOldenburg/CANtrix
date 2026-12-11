@@ -50,7 +50,7 @@ Depending on the CAN device (chosen under "Settings > CAN interface… > Interfa
 - **sigrok-pico (Logic Analyzer):** `pyserial` and a Raspberry Pi Pico with the firmware sigrok-pico, see chapter "Logic Analyzer".
 - **Saleae Logic (Logic Analyzer):** the package `logic2-automation` (`pip3 install --user logic2-automation`, needs Python 3.7 or newer) and the Saleae software Logic 2 with automation enabled, see chapter "Logic Analyzer". Opening Logic 2 exports and the digital channels of `.sal` files needs nothing; CANtrix reads analog channels of a `.sal` file through the running Logic 2.
 - **TRACE32 (variables in the Trace Viewer):** the package `lauterbach-trace32-rcl` (`pip3 install --user lauterbach-trace32-rcl`), see chapter "TRACE32 variables".
-- **Oscilloscope:** the packages `pyvisa` and `pyvisa-py` (`pip3 install --user pyvisa pyvisa-py`), for USB also a VISA installation (e.g. Keysight IO Libraries or NI-VISA); `Pillow` scales the device image smoothly (optional). For the Hantek 6022BE instead `libusb1` (comes with `python-can-usbtingo`), libusb (macOS: `brew install libusb`) and the firmware from sigrok. See chapter "Oscilloscope".
+- **Oscilloscope:** the packages `pyvisa` and `pyvisa-py` (`pip3 install --user pyvisa pyvisa-py`), for USB also a VISA installation (e.g. Keysight IO Libraries or NI-VISA); `Pillow` scales the device image smoothly (optional). For the Hantek 6022BE instead `libusb1` (comes with `python-can-usbtingo`), libusb (macOS: `brew install libusb`) and the firmware from sigrok, for a PicoScope 2000 the drivers from Pico Technology (PicoSDK or PicoScope 7). See chapter "Oscilloscope".
 
 ```bash
 pip3 install --user python-can-usbtingo
@@ -486,7 +486,7 @@ A Logic 8, Logic Pro 8 or Logic Pro 16 from Saleae. CANtrix does not talk to the
 
 ### Oscilloscope
 
-"Tools > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The model is recognized from `*IDN?` when connecting, even if the device adds a suffix to the model name. The USB oscilloscope Hantek 6022BE is accessed directly over USB (without VISA, see below).
+"Tools > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The model is recognized from `*IDN?` when connecting, even if the device adds a suffix to the model name. The USB oscilloscopes Hantek 6022BE and PicoScope 2000 are accessed without VISA (see below).
 
 **Supported models** (models whose number ends in 2, e.g. DSOX4022A or RTB2002, have 2 channels, the others 4; the window shows only as many channel cards as the device has):
 
@@ -497,6 +497,7 @@ A Logic 8, Logic Pro 8 or Logic Pro 16 from Saleae. CANtrix does not talk to the
 - **Rohde & Schwarz RTM3000:** RTM3002, RTM3004 (additionally the coupling "DC 50 Ω").
 - **Rohde & Schwarz RTA4000:** RTA4004 (additionally the coupling "DC 50 Ω").
 - **Hantek 6022BE:** 2 channels, USB (see "Hantek 6022BE" below).
+- **PicoScope 2000:** 2204A, 2205A, 2206B, 2207B, 2208B; 2 channels, USB (see "PicoScope 2000" below).
 
 Only the DSOX4024A has been tested with real hardware. The other Keysight models use its commands, the Rohde & Schwarz models the commands of the RTB2004 from its manual; single settings may differ. On the MSO models only the analog channels are shown (no digital channels). Measurements and "Save configuration…/Load configuration…" are available on Keysight devices only. Not supported are, among others, Keysight InfiniiVision 1000 X and 2000 X, Keysight Infiniium, the Rohde & Schwarz series HMO, RTC1000 and MXO as well as RTE/RTO.
 
@@ -521,6 +522,16 @@ Only the DSOX4024A has been tested with real hardware. The other Keysight models
 - **Demo:** the model "6022BE" in the demo mode shows a 1 kHz square wave and a 2.5 kHz sine and uses the same code paths as the device.
 
 Not yet tried with a real 6022BE (only with an emulated device).
+
+**PicoScope 2000.** The PicoScopes 2204A and 2205A (driver `ps2000`) as well as 2206B, 2207B and 2208B (driver `ps2000a`) are USB oscilloscopes with 2 channels and 8 bit without their own display. As with the Hantek, CANtrix draws the curves itself; here, however, the device triggers (hardware trigger in the middle of the picture).
+
+- **Requirements:** the drivers from Pico Technology: the PicoSDK or PicoScope 7 (picotech.com), which includes the drivers. They are looked for in the folder of the PicoSDK (macOS: `/Library/Frameworks/PicoSDK.framework`, Windows: `Program Files\Pico Technology\SDK\lib`, Linux: `/opt/picoscope/lib`), in an installed PicoScope app and in the library folders of the system; another folder can be given with the environment variable `PICOSDK_LIB`. No Python packages are needed. PicoScope 7 must not be connected to the device at the same time.
+- **Connect:** "Search devices" finds a connected PicoScope and enters `PICOSCOPE` as the address (it can also be typed in), then "Connect". CANtrix reads the model from the device.
+- **Acquisition and settings** as with the Hantek: "▶ Run", "■ Stop", "Single", "Refresh image"; Horizontal (time / division from 10 ns), Trigger (sweep Auto/Normal), Edge trigger (source, slope, level) and per channel display, probe factor, V/div, offset and **coupling DC/AC**. CANtrix chooses the input range of the device (±50 mV to ±20 V) from V/div and offset, and the sample rate as high as the picture width and the memory of the device allow (2204A/2205A have only a few thousand samples, so less resolution at slow time bases). In the sweep "Auto" the driver triggers by itself after 100 ms without an edge.
+- **Auto Scale, Trigger level to 50 %, Force trigger, measurements and saving** (picture, text file, CSV with all samples) as with the Hantek. No SCPI, no "Save/Load configuration", no signal generator.
+- **Demo:** the models "2204A" and "2206B" in the demo mode emulate the two drivers (time bases, memory depth, trigger) and show the same signals as the Hantek demo.
+
+Not yet tried with a real PicoScope and the real PicoSDK (only with an emulated driver).
 
 ## Plugins
 

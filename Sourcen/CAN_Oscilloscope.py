@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fenster "Oszilloskop": Bildschirm, Einstellungen und Messungen eines Oszilloskops (Keysight InfiniiVision
 3000 T, 4000 X, 6000 X, Rohde & Schwarz RTB2002/RTB2004, RTM3002/RTM3004, RTA4004) per LAN oder USB über PyVISA,
-das USB-Oszilloskop Hantek 6022BE (Adresse HANTEK6022BE, CAN_Hantek.py: das Fenster zeichnet die Kurven selbst, Run
-holt laufend Bilder) und ein Demo-Modus ohne Gerät.
+die USB-Oszilloskope Hantek 6022BE (Adresse HANTEK6022BE, CAN_Hantek.py) und PicoScope 2204A/2205A/2206B/2207B/2208B
+(Adresse PICOSCOPE, CAN_PicoScope.py; bei beiden zeichnet das Fenster die Kurven selbst, Run holt laufend Bilder,
+gemeinsame Teile in CAN_ScopeSamples.py) und ein Demo-Modus ohne Gerät.
 
 Übernommen aus dem Projekt "Oszilloskop" (scope_ui.py), im Stil der CANtrix-Fenster (Theme, Palette C, tr()).
 Gerätezugriff in CAN_ScopeDevice.py, Gerätebefehle in CAN_ScopeProfiles.py. Die Geräteabfragen laufen in einem
@@ -26,7 +27,9 @@ except ImportError:
 from CAN_Common import C, Theme, apply_appearance, ask_save_path, initial_geometry, window_geometry
 from CAN_Language import EN, load_language, set_text, tr
 from CAN_Hantek import ADDRESS as HANTEK_ADDRESS, DemoHantek, FirmwareMissing, Hantek6022, find_firmware, \
-    hantek_devices, is_hantek, rate_text, si_text
+    hantek_devices, is_hantek
+from CAN_PicoScope import ADDRESS as PICO_ADDRESS, DemoPico, PicoScope, is_pico, pico_devices
+from CAN_ScopeSamples import rate_text, si_text
 from CAN_LogicTrigger import Trigger, TriggerDialog
 from CAN_ScopeDevice import DemoOscilloscope, Oscilloscope
 from CAN_ScopeProfiles import DEMO_MODELS, PROFILES, parse_number
@@ -151,6 +154,7 @@ if tk is not None:
             self.theme = Theme(root)
             self.device_scope = Oscilloscope()
             self.usb_scope = Hantek6022()  # address HANTEK6022BE
+            self.pico_scope = PicoScope()  # address PICOSCOPE
             firmware = saved('hantek_firmware')
             self.firmware = firmware if isinstance(firmware, str) and os.path.isfile(firmware) else None
             self.scope = self.device_scope  # the demo device while the demo mode runs
@@ -210,7 +214,7 @@ if tk is not None:
             set_text(self.trigger_text, 'Trigger…')
             set_text(self.status, 'Bereit. IP-Adresse oder VISA-Ressource eingeben und verbinden.')
             set_text(self.identity, 'Keysight InfiniiVision 3000 T, 4000 X, 6000 X · R&S RTB2000, RTM3000, RTA4000 · '
-                                    'Hantek 6022BE')
+                                    'Hantek 6022BE · PicoScope 2204A, 2206B')
             set_text(self.image_status, 'Noch kein Bildschirmbild abgerufen')
             set_text(self.measure_results, 'Noch keine Messwerte abgerufen.')
             self._build_layout()
@@ -254,7 +258,8 @@ if tk is not None:
             self.address_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 8))
             self.address_entry.bind('<Return>', lambda event: self.connect())
             self.theme.bind_tooltip(self.address_entry, lambda: tr(
-                'IP-Adresse, Hostname oder VISA-Ressource; für das Hantek 6022BE: %s') % HANTEK_ADDRESS)
+                'IP-Adresse, Hostname oder VISA-Ressource; für das Hantek 6022BE: %s, für ein PicoScope: %s') % (
+                HANTEK_ADDRESS, PICO_ADDRESS))
             self.backend_box = ttk.Combobox(row, textvariable=self.backend, values=BACKENDS, width=5,
                                             state='readonly')
             self.backend_box.pack(side=tk.LEFT, padx=(0, 8))
@@ -597,7 +602,7 @@ if tk is not None:
         # ------------------------------------------------------------ state
 
         def _demo_active(self):
-            return isinstance(self.scope, (DemoOscilloscope, DemoHantek)) and self.scope.device is not None
+            return isinstance(self.scope, (DemoOscilloscope, DemoHantek, DemoPico)) and self.scope.device is not None
 
         def _busy(self):
             """A job runs that the user waits for (not a picture of Run)."""
@@ -736,7 +741,7 @@ if tk is not None:
                 return
             address, backend = self.address.get(), self.backend.get()
             hantek = is_hantek(address)
-            target = self.usb_scope if hantek else self.device_scope
+            target = self.usb_scope if hantek else self.pico_scope if is_pico(address) else self.device_scope
             if self.scope is not target:
                 self.scope = target
                 self.apply_profile()
@@ -788,23 +793,23 @@ if tk is not None:
             backend = self.backend.get()
 
             def search():
-                hantek = hantek_devices()
+                usb = hantek_devices() + pico_devices()
                 try:
                     import pyvisa
                 except ImportError:
-                    if hantek:
-                        return hantek, []
+                    if usb:
+                        return usb, []
                     raise RuntimeError(tr('Für die Verbindung zum Oszilloskop wird PyVISA benötigt '
                                           '(pip3 install --user pyvisa pyvisa-py).'))
                 manager = pyvisa.ResourceManager(backend)
                 try:
-                    return hantek, list(manager.list_resources())
+                    return usb, list(manager.list_resources())
                 finally:
                     manager.close()
 
             def found(result):
-                hantek, visa = result
-                resources = hantek + visa
+                usb, visa = result
+                resources = usb + visa
                 if not resources:
                     text = tr('Keine VISA-Geräte gefunden.')
                     if backend == '@py':
@@ -813,8 +818,11 @@ if tk is not None:
                     self.status.set(text)
                     messagebox.showinfo(tr('Gerätesuche'), text, parent=self.root)
                     return
-                usb = [resource for resource in visa if resource.upper().startswith('USB')]
-                self.address.set(HANTEK_ADDRESS if hantek else (usb or visa)[0])
+                visa_usb = [resource for resource in visa if resource.upper().startswith('USB')]
+                if usb:
+                    self.address.set(HANTEK_ADDRESS if usb[0].startswith('Hantek') else PICO_ADDRESS)
+                else:
+                    self.address.set((visa_usb or visa)[0])
                 set_text(self.status, 'Gefundene Geräte: %s', '  |  '.join(resources))
                 if len(resources) > 1:
                     messagebox.showinfo(tr('Gerätesuche'), tr('Gefundene Geräte:') + '\n\n' + '\n'.join(resources)
@@ -835,7 +843,10 @@ if tk is not None:
                 self.run_job(self.scope.disconnect, 'Demo-Modus wird beendet …', lambda result: self.disconnected())
                 return
             model = self.demo_model.get()
-            self.scope = DemoOscilloscope(PROFILES[model]) if PROFILES[model].scpi else DemoHantek()
+            if PROFILES[model].scpi:
+                self.scope = DemoOscilloscope(PROFILES[model])
+            else:
+                self.scope = DemoHantek() if model == '6022BE' else DemoPico(model)
             self.apply_profile()
 
             def connected(identity):
