@@ -120,6 +120,15 @@ def config_windows(config):
     return windows
 
 
+def workspace_menu_text():
+    """Label of the menu entry that shows the work folder, named after the file manager of the system."""
+    if sys.platform == 'darwin':
+        return 'Arbeitsordner im Finder zeigen'
+    if sys.platform.startswith('win'):
+        return 'Arbeitsordner im Explorer zeigen'
+    return 'Arbeitsordner im Dateimanager zeigen'
+
+
 def window_title(key):
     return 'Panel Viewer' if is_panel_key(key) else tr(WINDOW_TITLES[key])
 
@@ -487,7 +496,7 @@ if tk is not None:
             file_menu.add_command(label=tr('CAN-Traces…'), accelerator=label + '+O', command=self.configure_traces)
             file_menu.add_command(label=tr('Panel öffnen…'), accelerator=label + '+P', command=self.open_panel)
             file_menu.add_separator()
-            file_menu.add_command(label=tr('Arbeitsordner öffnen'), command=self.open_workspace)
+            file_menu.add_command(label=tr(workspace_menu_text()), command=self.open_workspace)
             file_menu.add_command(label=tr('Beispiele wiederherstellen'), command=self.restore_examples)
             file_menu.add_separator()
             # On macOS Cmd+Q already quits through tk::mac::Quit; the label only shows it.
@@ -1059,7 +1068,7 @@ if tk is not None:
         # ------------------------------------------------------------ work folder (CAN_Workspace.py)
 
         def open_workspace(self):
-            """Menu 'Arbeitsordner öffnen': the folder with Database, Traces, Panel, Plugins in Finder/Explorer."""
+            """Menu 'Arbeitsordner im Finder/Explorer zeigen': the folder with Database, Traces, Panel, Plugins in Finder/Explorer."""
             if os.path.isdir(ROOT):
                 open_file(ROOT)
             else:
