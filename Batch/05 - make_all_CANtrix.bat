@@ -44,8 +44,8 @@ rem In einer virtuellen Umgebung geht --user nicht.
 set "USERFLAG=--user"
 %PYTHON% -c "import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)" && set "USERFLAG="
 
-echo PyInstaller, TRACE32-RCL, pyserial, bleak, pyvisa und Pillow werden installiert bzw. aktualisiert ...
-%PYTHON% -m pip install %USERFLAG% --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow
+echo PyInstaller, TRACE32-RCL, pyserial, bleak, pyvisa, Pillow und logic2-automation werden installiert bzw. aktualisiert ...
+%PYTHON% -m pip install %USERFLAG% --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow logic2-automation
 if errorlevel 1 (
     echo.
     echo Die Installation der Build-Abhaengigkeiten ist fehlgeschlagen.
@@ -78,6 +78,7 @@ if errorlevel 1 (
     call set "EXTRA=%%EXTRA%% --collect-all pyvisa --collect-all pyvisa_py"
 )
 rem python-libusb1 (Hantek 6022BE im Oszilloskop, erst beim Verbinden importiert; bringt libusb mit).
+rem Das PicoScope braucht kein Paket: die exe laedt die Treiber des PicoSDK bzw. von PicoScope 7 vom System.
 %PYTHON% -c "import usb1" >nul 2>nul
 if errorlevel 1 (
     echo python-libusb1 ist nicht installiert: Das Hantek 6022BE funktioniert in der exe nicht.

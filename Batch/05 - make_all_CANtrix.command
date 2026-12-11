@@ -42,8 +42,8 @@ if python3 -c "import sys; sys.exit(0 if sys.prefix != sys.base_prefix else 1)";
     USER_FLAG=""
 fi
 
-echo "PyInstaller, TRACE32-RCL, pyserial und bleak werden installiert bzw. aktualisiert ..."
-if ! python3 -m pip install $USER_FLAG --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak; then
+echo "PyInstaller, TRACE32-RCL, pyserial, bleak, pyvisa, Pillow und logic2-automation werden installiert bzw. aktualisiert ..."
+if ! python3 -m pip install $USER_FLAG --upgrade pyinstaller lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow logic2-automation; then
     echo
     echo "Die Installation der Build-Abhängigkeiten ist fehlgeschlagen."
     pause_and_exit 1
@@ -72,6 +72,7 @@ else
     echo "pyvisa ist nicht installiert: Das Oszilloskop funktioniert in der App nur im Demo-Modus."
 fi
 # python-libusb1 (Hantek 6022BE im Oszilloskop, erst beim Verbinden importiert) nur, wenn es installiert ist.
+# Das PicoScope braucht kein Paket: die App lädt die Treiber des PicoSDK bzw. von PicoScope 7 vom System.
 if python3 -c "import usb1" >/dev/null 2>&1; then
     EXTRA+=(--collect-all usb1)
 else
