@@ -84,6 +84,13 @@ if errorlevel 1 (
 ) else (
     call set "EXTRA=%%EXTRA%% --collect-all usb1"
 )
+rem logic2-automation (Saleae Logic im Logic Analyzer) ebenfalls nur, wenn es installiert ist.
+%PYTHON% -c "import saleae.automation" >nul 2>nul
+if errorlevel 1 (
+    echo logic2-automation ist nicht installiert: Aufzeichnen mit Saleae Logic geht in der exe nicht.
+) else (
+    call set "EXTRA=%%EXTRA%% --collect-all saleae --collect-all grpc"
+)
 echo.
 
 rem Eigener Arbeitsordner fuer PyInstaller und die Zip-Dateilisten.

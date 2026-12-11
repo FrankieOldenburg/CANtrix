@@ -65,6 +65,24 @@ if python3 -c "import bleak" >/dev/null 2>&1; then
 else
     echo "bleak ist nicht installiert: Der BLE Monitor funktioniert in der App nicht."
 fi
+# pyvisa (für das Oszilloskop) ebenfalls nur, wenn es installiert ist; die Backends lädt es dynamisch.
+if python3 -c "import pyvisa, pyvisa_py" >/dev/null 2>&1; then
+    EXTRA+=(--collect-all pyvisa --collect-all pyvisa_py)
+else
+    echo "pyvisa ist nicht installiert: Das Oszilloskop funktioniert in der App nur im Demo-Modus."
+fi
+# python-libusb1 (Hantek 6022BE im Oszilloskop, erst beim Verbinden importiert) nur, wenn es installiert ist.
+if python3 -c "import usb1" >/dev/null 2>&1; then
+    EXTRA+=(--collect-all usb1)
+else
+    echo "python-libusb1 ist nicht installiert: Das Hantek 6022BE funktioniert in der App nicht."
+fi
+# logic2-automation (Saleae Logic im Logic Analyzer) ebenfalls nur, wenn es installiert ist.
+if python3 -c "import saleae.automation" >/dev/null 2>&1; then
+    EXTRA+=(--collect-all saleae --collect-all grpc)
+else
+    echo "logic2-automation ist nicht installiert: Aufzeichnen mit Saleae Logic geht in der App nicht."
+fi
 echo
 
 # Ein eigener Arbeitsordner für PyInstaller, den Download und die Zip-Dateilisten.
