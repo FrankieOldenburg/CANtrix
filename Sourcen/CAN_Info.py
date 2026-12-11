@@ -510,6 +510,37 @@ class InfoWindow(object):
         self.window.deiconify()
         self.window.lift()
 
+    def show_section(self, number, terms=()):
+        """Scroll to heading number `number` (order of the ## and ### headings, None = start) and highlight
+        the words starting with one of `terms` in that section (normalized as in CAN_TrixieAsk)."""
+        text = self.text
+        text.tag_remove('found', '1.0', tk.END)
+        if number is None or not 0 <= number < len(self.headings):
+            start, end = '1.0', self.headings[0][0] if self.headings else tk.END
+        else:
+            start = self.headings[number][0]
+            end = self.headings[number + 1][0] if number + 1 < len(self.headings) else tk.END
+        text.tag_configure('found', background=C.ACCENT_SELECT)
+        for term in terms:
+            pattern = re.escape(term)
+            for umlaut, plain in (('ä', 'ae'), ('ö', 'oe'), ('ü', 'ue'), ('ß', 'ss')):
+                pattern = pattern.replace(plain, '(?:%s|%s)' % (plain, umlaut))
+            position = start
+            while True:
+                count = tk.IntVar()
+                position = text.search(r'\m' + pattern + r'\w*', position, end, regexp=True, nocase=True,
+                                       count=count)
+                if not position or not count.get():
+                    break
+                stop = '%s+%dc' % (position, count.get())
+                text.tag_add('found', position, stop)
+                position = stop
+        text.tag_raise('found')
+        text.yview(start)
+        self.window.deiconify()
+        self.window.lift()
+        self.window.focus_force()
+
 
 class AboutWindow(object):
     """Window 'Über CANtrix': program icon, copyright and version."""

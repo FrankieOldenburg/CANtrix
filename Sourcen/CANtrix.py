@@ -53,6 +53,7 @@ from CAN_TraceWriters import write_trace
 from CAN_Trixie import Trixie
 from CAN_Databases import config_databases, database_summary, load_databases, normalize_databases
 from CAN_CommandPalette import CommandPalette
+from CAN_TrixieAsk import AskWindow
 from CAN_ConfigWindow import ConfigWindow
 from CAN_Debugger import variable_names as debugger_variable_names
 
@@ -363,6 +364,7 @@ if tk is not None:
             self.plugins = normalize_plugins(self.settings.get('plugins'))
             self.plugin_runs = []  # PluginRun windows
             self.info = None  # open InfoWindow
+            self.ask_window = None  # open 'Trixie fragen' (CAN_TrixieAsk.py)
             self.about = None  # open AboutWindow
 
             set_language(self.settings.get('language'))
@@ -409,7 +411,7 @@ if tk is not None:
             self.theme = Theme(root)
             self._build_menu()
             self._build_body()
-            self.trixie = Trixie(root, self.status_var)
+            self.trixie = Trixie(root, self.status_var, on_click=self.show_trixie_ask)
             # The toolbar (with the time controls) must fit: widen the window if it is narrower.
             root.update_idletasks()
             size = re.match(r'(\d+)x(\d+)', geometry)
@@ -570,6 +572,7 @@ if tk is not None:
             info_menu = tk.Menu(menubar, tearoff=False)
             info_menu.add_command(label=tr('Befehl suchen…'), accelerator=label + '+K',
                                   command=self.show_command_palette)
+            info_menu.add_command(label=tr('Trixie fragen…'), command=self.show_trixie_ask)
             info_menu.add_separator()
             info_menu.add_command(label=tr('Hilfe'), command=self.show_info)
             info_menu.add_command(label=tr('Auf Update prüfen'), command=self.check_for_update)
@@ -611,6 +614,28 @@ if tk is not None:
 
         def _palette_closed(self):
             self.palette = None
+
+        def show_trixie_ask(self):
+            """Menu 'Info > Trixie fragen…' and a click on Trixie's speech bubble: search help and menus."""
+            if self.ask_window is not None:
+                try:
+                    self.ask_window.window.deiconify()
+                    self.ask_window.window.lift()
+                    self.ask_window.entry.focus_force()
+                    return
+                except tk.TclError:
+                    self.ask_window = None
+            trixie = self.trixie if self.trixie_enabled.get() else None
+            self.ask_window = AskWindow(self.root, self.menubar, self._show_help_section, trixie=trixie,
+                                        skip=(tr('Befehl suchen…'), tr('Trixie fragen…')),
+                                        on_close=self._ask_closed)
+
+        def _ask_closed(self):
+            self.ask_window = None
+
+        def _show_help_section(self, number, terms):
+            self.show_info()
+            self.info.show_section(number, terms)
 
         def show_main_window(self):
             if self.docked.get():
@@ -1119,7 +1144,7 @@ if tk is not None:
         def toggle_trixie(self):
             if self.trixie_enabled.get():
                 self.trixie.show()
-                self.trixie.say('Hallo! Ich bin Trixie, deine CAN-Koboldin.')
+                self.trixie.say(tr('Hallo! Ich bin Trixie. Klick auf meine Sprechblase, wenn du etwas wissen willst.'))
             else:
                 self.trixie.hide()
 
@@ -2598,7 +2623,7 @@ if tk is not None:
             set_language(code, self.root)
             self.render_status()
             apps = [app for _, app in self.windows.values()] + [self.config_window, self.info,
-                                                                 self.about] + self.plugin_runs
+                                                                 self.about, self.ask_window] + self.plugin_runs
             for app in apps:
                 update = getattr(app, 'language_changed', None)
                 if update is not None:

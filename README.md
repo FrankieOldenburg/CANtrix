@@ -113,9 +113,11 @@ Die Menüs:
 - **Werkzeuge:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) und Oszilloskop (Cmd/Ctrl+8).
 - **Messung:** Start und Stop (wie der Umschalter in der Kopfleiste), die Datenquelle Trace oder Live, "CAN-Kanal auswählen…" und das Untermenü "Trigger": je Logic Analyzer und Oszilloskop, ob sein Trigger scharf ist (mit Bedingung), aus ist oder das Fenster geschlossen ist; ein Klick öffnet das Fenster mit seinem Trigger-Dialog, "Alle Trigger ausschalten" schaltet beide ab.
 - **Einstellungen:** zuerst die Quellen der Live-Aufzeichnung (CAN-Interface, Vector I/O, Shelly The Pill, TRACE32), danach die Darstellung (Dark Mode, Sprache, Panel Größe immer optimal, Trixie anzeigen).
-- **Plugins** und **Info** ("Befehl suchen…", Hilfe, Update, Über CANtrix).
+- **Plugins** und **Info** ("Befehl suchen…", "Trixie fragen…", Hilfe, Update, Über CANtrix).
 
 **Befehl suchen (Cmd/Ctrl+K):** In jedem Fenster öffnet Cmd/Ctrl+K ein Suchfenster mit allen Menübefehlen, auch den Fenstern, Werkzeugen, Plugins, Einstellungen und zuletzt verwendeten Konfigurationen. Beim Tippen bleiben nur die passenden Befehle stehen (z. B. „kanal“, „dark“, „logic“), daneben steht das Menü, in dem der Befehl liegt, und sein Tastenkürzel; eingeschaltete Einstellungen tragen ein Häkchen. Pfeiltasten wählen, Enter führt aus, Esc schließt. Zurzeit nicht ausführbare Befehle (z. B. Stop ohne Aufzeichnung) sind grau.
+
+**Trixie fragen:** "Info > Trixie fragen…" oder ein Klick auf Trixies Sprechblase (mit "Einstellungen > Trixie anzeigen") öffnet ein Fenster für Fragen in eigenen Worten, z. B. „Wie lade ich eine Datenbasis?“ oder „Trace-Formate“. Trixie sucht in dieser Hilfe und in den Menübefehlen; die Treffer stehen mit Kapitel bzw. Menü in einer Liste, darunter ein Auszug mit den gefundenen Wörtern. Enter oder Doppelklick schlägt den Abschnitt in der Hilfe auf (die Wörter sind dort markiert) bzw. führt den Menübefehl aus. Den besten Treffer nennt Trixie in ihrer Sprechblase.
 
 Die Symbole unter "CANtrix" in der Kopfleiste:
 

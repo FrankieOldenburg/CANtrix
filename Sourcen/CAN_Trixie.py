@@ -32,14 +32,21 @@ _mac_draw_class = None
 _mac_draw_callback = None
 _mac_glint_class = None
 _mac_glint_callback = None
+_mac_bubble_callbacks = []  # keep the ctypes callbacks of the bubble class alive
+_mac_click_target = None  # overlay whose bubble was created last: gets the clicks
+BUBBLE_HIT = (12, 204, 328, 286)  # bubble shape in content coordinates (left, bottom, right, top)
 
 
 class _MacTrixieOverlay(object):
     """Native transparent NSPanel on macOS; Tk Aqua paints transparent canvases black."""
     def __init__(self, parent, image_path):
+        global _mac_click_target
         self.parent = parent
         self.visible = False
         self._bob = False
+        self.clicked = False  # set by the native click on the bubble, read by _animate (never call Tk there)
+        self.on_click = None
+        _mac_click_target = self
         self.objc = ctypes.CDLL('/usr/lib/libobjc.A.dylib')
         ctypes.CDLL('/System/Library/Frameworks/AppKit.framework/AppKit')
         self.objc.objc_getClass.restype = ctypes.c_void_p
@@ -150,9 +157,41 @@ class _MacTrixieOverlay(object):
             self.objc.class_addMethod(new_class, self.sel('drawRect:'),
                                       ctypes.cast(_mac_draw_callback, ctypes.c_void_p),
                                       b'v@:{CGRect={CGPoint=dd}{CGSize=dd}}')
+            self._add_click_methods(new_class)
             self.objc.objc_registerClassPair(new_class)
             _mac_draw_class = new_class
         return _mac_draw_class
+
+    def _add_click_methods(self, new_class):
+        """The bubble takes clicks itself (also over its text, and without activating CANtrix first) and does
+        not move the window; Trixie herself stays draggable."""
+        def mouse_down(view, selector, event):
+            if _mac_click_target is not None:
+                _mac_click_target.clicked = True
+
+        def hit_test(view, selector, point):
+            left, bottom, right, top = BUBBLE_HIT
+            return view if left <= point.x <= right and bottom <= point.y <= top else None
+
+        def answer_no(view, selector):
+            return False
+
+        def answer_yes(view, selector, event):
+            return True
+
+        methods = (
+            ('mouseDown:', ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(mouse_down),
+             b'v@:@'),
+            ('hitTest:', ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, _CGPoint)(hit_test),
+             b'@@:{CGPoint=dd}'),
+            ('mouseDownCanMoveWindow', ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)(answer_no),
+             b'c@:'),
+            ('acceptsFirstMouse:', ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p,
+                                                    ctypes.c_void_p)(answer_yes), b'c@:@'),
+        )
+        for name, callback, types in methods:
+            _mac_bubble_callbacks.append(callback)
+            self.objc.class_addMethod(new_class, self.sel(name), ctypes.cast(callback, ctypes.c_void_p), types)
 
     def _glint_view_class(self):
         global _mac_glint_class, _mac_glint_callback
@@ -197,6 +236,10 @@ class _MacTrixieOverlay(object):
     def _animate(self):
         if not self.visible:
             return
+        if self.clicked:
+            self.clicked = False
+            if self.on_click is not None:
+                self.parent.after_idle(self.on_click)
         phase = time.monotonic() * 2.2
         y = 3.5 + math.sin(phase) * 2.0
         self.send(self.image_view, 'setFrameOrigin:', (_CGPoint, _CGPoint(77, y)), restype=None)
@@ -233,12 +276,14 @@ if tk is not None:
 
     class Trixie(object):
         """Eigenständiges, animiertes Overlay mit Status-Sprechblase."""
-        def __init__(self, parent, status_var):
-            self.parent, self.status_var = parent, status_var
+        def __init__(self, parent, status_var, on_click=None):
+            """on_click(): a click on the speech bubble (Trixie fragen)."""
+            self.parent, self.status_var, self.on_click = parent, status_var, on_click
             self._native = None
             if sys.platform == 'darwin':
                 image_path = os.path.join(resource_dir(), 'Bilder', 'Trixie.png')
                 self._native = _MacTrixieOverlay(parent, image_path)
+                self._native.on_click = self._clicked
                 self._native.set_text(tr('Hallo! Ich bin Trixie, deine CAN-Koboldin.'))
                 status_var.trace_add('write', self._status_changed)
                 return
@@ -271,8 +316,11 @@ if tk is not None:
                                                             tags=('look',))
             self.window.bind('<ButtonPress-1>', self._drag_start)
             self.window.bind('<B1-Motion>', self._drag_move)
-            self.window.bind('<Double-Button-1>', lambda event: self.hide())
+            self.figure_canvas.bind('<Double-Button-1>', lambda event: self.hide())
+            self.canvas.bind('<ButtonRelease-1>', self._bubble_release)
+            self.canvas.configure(cursor='hand2')
             self._drag = None
+            self._press = None
             self._bob = False
             self._animation_id = None
             self.window.geometry('+80+100')
@@ -373,7 +421,18 @@ if tk is not None:
                 return
             self.window.withdraw()
 
+        def _clicked(self):
+            if self.on_click is not None:
+                self.on_click()
+
+        def _bubble_release(self, event):
+            """A click on the bubble (not a drag) asks Trixie."""
+            press, self._press = self._press, None
+            if press and abs(event.x_root - press[0]) <= 4 and abs(event.y_root - press[1]) <= 4:
+                self._clicked()
+
         def _drag_start(self, event):
+            self._press = (event.x_root, event.y_root)
             self._drag = (event.x_root - self.window.winfo_x(), event.y_root - self.window.winfo_y())
 
         def _drag_move(self, event):

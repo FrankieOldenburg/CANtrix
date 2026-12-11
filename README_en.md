@@ -113,9 +113,11 @@ The menus:
 - **Tools:** Generator (Cmd/Ctrl+5), Logic Analyzer (Cmd/Ctrl+6), BLE Monitor (Cmd/Ctrl+7) and Oscilloscope (Cmd/Ctrl+8).
 - **Measurement:** Start and Stop (like the toggle in the header), the data source Trace or Live, "Select CAN channel…" and the submenu "Trigger": for the Logic Analyzer and the oscilloscope whether its trigger is armed (with the condition), off, or the window is closed; a click opens the window with its trigger dialog, "Switch all triggers off" switches both off.
 - **Settings:** first the sources of the live recording (CAN interface, Vector I/O, Shelly The Pill, TRACE32), then the appearance (Dark Mode, Language, Always fit panel size, Show Trixie).
-- **Plugins** and **Info** ("Find command…", help, update, about CANtrix).
+- **Plugins** and **Info** ("Find command…", "Ask Trixie…", help, update, about CANtrix).
 
 **Find command (Cmd/Ctrl+K):** in every window Cmd/Ctrl+K opens a search window with all menu commands, including the windows, tools, plugins, settings and recently used configurations. Typing keeps only the matching commands (e.g. "channel", "dark", "logic"); next to each command are the menu it belongs to and its shortcut; settings that are switched on carry a check mark. Arrow keys select, Enter runs, Esc closes. Commands that cannot be run at the moment (e.g. Stop without a recording) are grey.
+
+**Ask Trixie:** "Info > Ask Trixie…" or a click on Trixie's speech bubble (with "Settings > Show Trixie") opens a window for questions in your own words, e.g. "How do I load a database?" or "trace formats". Trixie searches this help and the menu commands; the results are listed with their chapter or menu, below them an excerpt with the words found. Enter or double-click opens the section in the help (the words are highlighted there) or runs the menu command. Trixie names the best result in her speech bubble.
 
 The icons below "CANtrix" in the header:
 
