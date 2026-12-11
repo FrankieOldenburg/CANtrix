@@ -4,7 +4,8 @@ rem Start: double-click this file.
 rem
 rem Installed for the current user with pip:
 rem   python-can              CAN interface library: live recording and sending (Trace Recorder, Generator)
-rem   python-can-usbtingo     python-can plugin for the USBtingo adapter (recording, Logic Analyzer)
+rem   python-can-usbtingo     python-can plugin for the USBtingo adapter (recording, Logic Analyzer);
+rem                           brings libusb1 (module usb1), also used for the Hantek 6022BE (Oszilloskop)
 rem   lauterbach-trace32-rcl  remote API of Lauterbach TRACE32 (reading variables in the Trace Viewer)
 rem   pyserial                serial port access: sigrok-pico (Logic Analyzer), OBDLink / ELM327 adapters
 rem   obd                     python-OBD: reading OBD-II trouble codes (plugin OBD_DTC.py)

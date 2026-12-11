@@ -13,6 +13,8 @@ RTB2004 commands follow the R&S RTB2000 user manual (1333.1611), remote control 
 https://scdn.rohde-schwarz.com/ur/pws/dl_downloads/pdm/cl_manuals/user_manual/1333_1611_01/RTB_UserManual_de_12.pdf
 RTB2002, RTM3002/RTM3004 and RTA4004 use the same command set (same R&S platform); only the number of channels
 differs, and RTM/RTA have a 50 Ω input (coupling DC). Not checked against their manuals or real devices.
+Hantek 6022BE (USB, no SCPI, CAN_Hantek.py): the "commands" of its profile are only keys of settings that CAN_Hantek
+keeps itself; the device gets gain and sample rate, trigger, scale and offset are applied to the samples.
 """
 import math
 import re
@@ -244,9 +246,9 @@ class Profile(object):
     channel_scale: command template with {n}; screen_prepare: commands sent before the screenshot query."""
 
     def __init__(self, model, sections, actions, channel_scale, screen_prepare, screen_query, setup_query,
-                 error_query, capture_queries, measurements=False, configuration=False, channels=4):
+                 error_query, capture_queries, measurements=False, configuration=False, channels=4, scpi=True):
         self.model, self.sections, self.actions, self.channel_scale = model, sections, actions, channel_scale
-        self.channels = channels
+        self.channels, self.scpi = channels, scpi
         self.screen_prepare, self.screen_query, self.setup_query = screen_prepare, screen_query, setup_query
         self.error_query, self.capture_queries = error_query, capture_queries
         self.measurements, self.configuration = measurements, configuration
@@ -354,11 +356,53 @@ RTM3002 = rohde_profile("RTM3002", 2, fifty_ohm=True)
 RTM3004 = rohde_profile("RTM3004", 4, fifty_ohm=True)
 RTA4004 = rohde_profile("RTA4004", 4, fifty_ohm=True)
 
-PROFILES = {profile.model: profile for profile in keysight_profiles() + [RTB2002, RTB2004, RTM3002, RTM3004, RTA4004]}
+# Hantek 6022BE: sample rates of the sigrok firmware fx2lafw-hantek-6022be (label, Hz, byte sent with request 0xe2).
+HANTEK_RATES = (("48 MS/s", 48e6, 48), ("30 MS/s", 30e6, 30), ("24 MS/s", 24e6, 24), ("16 MS/s", 16e6, 16),
+                ("12 MS/s", 12e6, 12), ("8 MS/s", 8e6, 8), ("4 MS/s", 4e6, 4), ("2 MS/s", 2e6, 2),
+                ("1 MS/s", 1e6, 1), ("500 kS/s", 500e3, 50), ("200 kS/s", 200e3, 20), ("100 kS/s", 100e3, 10))
+
+
+def hantek_profile():
+    """Hantek 6022BE: two channels, everything except gain and sample rate is done by CANtrix (CAN_Hantek)."""
+    rates = {"Auto": "AUTO"}
+    rates.update((label, str(code)) for label, _, code in HANTEK_RATES)
+    sections = {
+        "Horizontal": [
+            Setting("Zeit / Division", "HT:TIMebase:SCALe", unit="s", minimum=100e-9, maximum=.2),
+            Setting("Abtastrate", "HT:ACQuire:SRATe", rates),
+        ],
+        "Trigger": [
+            Setting("Sweep", "HT:TRIGger:SWEep", {"Auto": "AUTO", "Normal": "NORMal"}),
+        ],
+        "Flankentrigger": [
+            Setting("Quelle", "HT:TRIGger:SOURce", {"Kanal 1": "CH1", "Kanal 2": "CH2"}),
+            Setting("Flanke", "HT:TRIGger:SLOPe", {"Steigend": "POSitive", "Fallend": "NEGative"}),
+            Setting("Pegel", "HT:TRIGger:LEVel", unit="V"),
+        ],
+    }
+    for n in (1, 2):
+        prefix = f"HT:CHANnel{n}"
+        sections[f"Kanal {n}"] = [
+            Setting("Kanal anzeigen", prefix + ":DISPlay", ON_OFF),
+            Setting("Tastkopf-Faktor", prefix + ":PROBe", minimum=.001, maximum=1000),
+            Setting("Spannung / Division", prefix + ":SCALe", unit="V", minimum=1e-3, maximum=1000),
+            Setting("Offset", prefix + ":OFFSet", unit="V"),
+        ]
+    return Profile(
+        model="6022BE", sections=sections,
+        actions={"run": "RUN", "stop": "STOP", "single": "SINGLE", "autoscale": "AUTOSCALE", "force": "FORCE",
+                 "find_level": "FINDLEVEL"},
+        channel_scale="HT:CHANnel{n}:SCALe", screen_prepare=(), screen_query=None, setup_query=None,
+        error_query=None, capture_queries=(), measurements=True, channels=2, scpi=False)
+
+
+HANTEK6022BE = hantek_profile()
+PROFILES = {profile.model: profile for profile in keysight_profiles() + [RTB2002, RTB2004, RTM3002, RTM3004, RTA4004,
+                                                                         HANTEK6022BE]}
 DSOX4024A = PROFILES["DSOX4024A"]
 # One model per series and number of channels for the demo mode.
 DEMO_MODELS = ("DSOX4024A", "DSOX4022A", "MSOX3054T", "DSOX6004A", "RTB2002", "RTB2004", "RTM3002", "RTM3004",
-               "RTA4004")
+               "RTA4004", "6022BE")
 SUPPORTED = "Keysight InfiniiVision 3000 T, 4000 X, 6000 X; R&S RTB2000, RTM3000, RTA4000"
 # Also recognised when the *IDN? answer adds something to the model name (e.g. "RTM3004-B1").
 MODEL_PREFIX = re.compile(r"(RT[BMA]\d{4}|[DM]SOX\d{4}[AT])")
@@ -371,6 +415,6 @@ def profile_for(identity):
     match = MODEL_PREFIX.match(model)
     if match and match.group(1) in PROFILES:
         model = match.group(1)
-    if model not in PROFILES:
+    if model not in PROFILES or not PROFILES[model].scpi:
         raise ValueError(tr("Nicht unterstütztes Gerät (erwartet %s): %s") % (SUPPORTED, identity))
     return PROFILES[model]

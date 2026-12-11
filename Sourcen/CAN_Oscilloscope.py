@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Fenster "Oszilloskop": Bildschirm, Einstellungen und Messungen eines Oszilloskops (Keysight InfiniiVision
-3000 T, 4000 X, 6000 X, Rohde & Schwarz RTB2002/RTB2004, RTM3002/RTM3004, RTA4004) per LAN oder USB über PyVISA, dazu ein Demo-Modus ohne Gerät.
+3000 T, 4000 X, 6000 X, Rohde & Schwarz RTB2002/RTB2004, RTM3002/RTM3004, RTA4004) per LAN oder USB über PyVISA,
+das USB-Oszilloskop Hantek 6022BE (Adresse HANTEK6022BE, CAN_Hantek.py: das Fenster zeichnet die Kurven selbst, Run
+holt laufend Bilder) und ein Demo-Modus ohne Gerät.
 
 Übernommen aus dem Projekt "Oszilloskop" (scope_ui.py), im Stil der CANtrix-Fenster (Theme, Palette C, tr()).
 Gerätezugriff in CAN_ScopeDevice.py, Gerätebefehle in CAN_ScopeProfiles.py. Die Geräteabfragen laufen in einem
@@ -23,6 +25,8 @@ except ImportError:
 
 from CAN_Common import C, Theme, apply_appearance, ask_save_path, initial_geometry, window_geometry
 from CAN_Language import EN, load_language, set_text, tr
+from CAN_Hantek import ADDRESS as HANTEK_ADDRESS, DemoHantek, FirmwareMissing, Hantek6022, find_firmware, \
+    hantek_devices, is_hantek, rate_text, si_text
 from CAN_LogicTrigger import Trigger, TriggerDialog
 from CAN_ScopeDevice import DemoOscilloscope, Oscilloscope
 from CAN_ScopeProfiles import DEMO_MODELS, PROFILES, parse_number
@@ -38,6 +42,9 @@ POLL_MS = 70
 TRIGGER_ACTIONS = (('single', 'Single'), ('run', 'Run'), ('stop', 'Stop'), ('force', 'Trigger erzwingen'))
 TRIGGER_RETRY_MS = 20  # a device job is running: try the action again after this time
 TRIGGER_WAIT_MS = 5000  # at most this long
+STREAM_MS = 40  # Run of a streaming device (Hantek 6022BE): next picture this long after the last
+WAVE_STATES = {'triggered': 'Getriggert', 'auto': 'Ungetriggert (Auto)', 'forced': 'Trigger erzwungen',
+               'waiting': 'Warte auf Trigger'}
 SCREEN_SIZE = (1000, 560)  # picture area of a new window (size of the demo picture; devices send similar sizes)
 
 
@@ -143,14 +150,20 @@ if tk is not None:
             saved = self.settings.get
             self.theme = Theme(root)
             self.device_scope = Oscilloscope()
+            self.usb_scope = Hantek6022()  # address HANTEK6022BE
+            firmware = saved('hantek_firmware')
+            self.firmware = firmware if isinstance(firmware, str) and os.path.isfile(firmware) else None
             self.scope = self.device_scope  # the demo device while the demo mode runs
             self.worker = ThreadPoolExecutor(max_workers=1)
             self.pending = None
-            self.callback = None
+            self.callback = self.failure = None
             self.quiet = False
+            self.background = False  # the running job is a picture of Run: buttons stay usable, others wait
+            self.queued = None  # (run_job arguments) waiting for the background job
             self.closing = False
-            self.poll_job = self.live_job = self.resize_job = None
+            self.poll_job = self.live_job = self.resize_job = self.stream_job = None
             self.ready_buttons = []  # enabled while connected and idle
+            self.action_buttons = []  # (button, key of Profile.actions): also only if the model has the action
             self.feature_buttons = []  # (button, profile feature)
             self.channel_entries = []
             self.channel_frames = []
@@ -159,6 +172,7 @@ if tk is not None:
                                   for command in profile.settings)
             self.original = {}  # command -> value read from the device (German label for choices)
             self.png = None  # last picture of the device screen
+            self.wave = None  # last Waveform of a device without a screen (Hantek 6022BE)
             self.photo = None
             self.photo_cache = {}
             self.measured = None  # (channel, [(label, value or None, unit)]) of the last measurement
@@ -195,7 +209,8 @@ if tk is not None:
             self.trigger_text = tk.StringVar()
             set_text(self.trigger_text, 'Trigger…')
             set_text(self.status, 'Bereit. IP-Adresse oder VISA-Ressource eingeben und verbinden.')
-            set_text(self.identity, 'Keysight InfiniiVision 3000 T, 4000 X, 6000 X · R&S RTB2000, RTM3000, RTA4000')
+            set_text(self.identity, 'Keysight InfiniiVision 3000 T, 4000 X, 6000 X · R&S RTB2000, RTM3000, RTA4000 · '
+                                    'Hantek 6022BE')
             set_text(self.image_status, 'Noch kein Bildschirmbild abgerufen')
             set_text(self.measure_results, 'Noch keine Messwerte abgerufen.')
             self._build_layout()
@@ -219,6 +234,7 @@ if tk is not None:
             if isinstance(saved('sash'), int):
                 self.root.after_idle(lambda: self._restore_sash(saved('sash')))
             self.live_job = self.root.after(1000, self.live_tick)
+            self.stream_job = self.root.after(STREAM_MS, self.stream_tick)
 
         # ------------------------------------------------------------ layout
 
@@ -237,6 +253,8 @@ if tk is not None:
             self.address_entry = ttk.Entry(row, textvariable=self.address, width=30)
             self.address_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(6, 8))
             self.address_entry.bind('<Return>', lambda event: self.connect())
+            self.theme.bind_tooltip(self.address_entry, lambda: tr(
+                'IP-Adresse, Hostname oder VISA-Ressource; für das Hantek 6022BE: %s') % HANTEK_ADDRESS)
             self.backend_box = ttk.Combobox(row, textvariable=self.backend, values=BACKENDS, width=5,
                                             state='readonly')
             self.backend_box.pack(side=tk.LEFT, padx=(0, 8))
@@ -274,6 +292,12 @@ if tk is not None:
             """Button that needs a connection."""
             button = ttk.Button(parent, text=text, command=command, style=style)
             self.ready_buttons.append(button)
+            return button
+
+        def _action_button(self, parent, text, action, style='TButton'):
+            """Button of a device action (key of Profile.actions): needs a connection to a model that has it."""
+            button = ttk.Button(parent, text=text, command=lambda: self.action(action), style=style)
+            self.action_buttons.append((button, action))
             return button
 
         def _feature_button(self, parent, feature, text, command, style='TButton'):
@@ -333,7 +357,7 @@ if tk is not None:
             run.pack(fill=tk.X)
             for text, action in (('▶ Run', 'run'), ('■ Stop', 'stop'), ('Single', 'single'),
                                  ('Auto Scale', 'autoscale')):
-                self._button(run, text, lambda action=action: self.action(action)).pack(
+                self._action_button(run, text, action).pack(
                     side=tk.LEFT, expand=True, fill=tk.X, padx=2)
             # also without a connection: the trigger can wait for it
             self.trigger_button = ttk.Button(run, textvariable=self.trigger_text, command=self.open_trigger)
@@ -360,7 +384,7 @@ if tk is not None:
             self._button(picker, tr('Trigger'), lambda: self.open_section('Trigger')).pack(side=tk.LEFT, padx=(6, 0))
             self._button(picker, tr('Flanke'), lambda: self.open_section('Flankentrigger')).pack(
                 side=tk.LEFT, padx=(6, 0))
-            self._button(parent, tr('Trigger erzwingen'), lambda: self.action('force')).pack(
+            self._action_button(parent, tr('Trigger erzwingen'), 'force').pack(
                 side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
             setup = ttk.Frame(parent)
             setup.pack(side=tk.BOTTOM, fill=tk.X, pady=(8, 0))
@@ -426,10 +450,8 @@ if tk is not None:
             ttk.Label(parent, text=tr('Messwerte werden einzeln abgefragt. Bei laufender Erfassung können sie aus '
                                       'unterschiedlichen Erfassungen stammen.'),
                       wraplength=360, foreground=C.MUTED).pack(anchor=tk.W, pady=8)
-            self._button(parent, tr('Triggerpegel auf 50 %'), lambda: self.action('find_level')).pack(
-                fill=tk.X, pady=4)
-            self._button(parent, tr('Nachleuchten löschen'), lambda: self.action('clear_persistence')).pack(
-                fill=tk.X, pady=4)
+            self._action_button(parent, tr('Triggerpegel auf 50 %'), 'find_level').pack(fill=tk.X, pady=4)
+            self._action_button(parent, tr('Nachleuchten löschen'), 'clear_persistence').pack(fill=tk.X, pady=4)
 
         def _build_console(self, parent):
             ttk.Label(parent, text=tr('Expertenkonsole'), font=self.theme.font_title).pack(anchor=tk.W, pady=(4, 8))
@@ -441,8 +463,10 @@ if tk is not None:
             entry.bind('<Return>', lambda event: self.send_console())
             ttk.Checkbutton(parent, text=tr('Binäre IEEE-Block-Antwort in Datei speichern'),
                             variable=self.console_binary).pack(anchor=tk.W, pady=8)
-            self._button(parent, tr('Befehl senden'), self.send_console, 'Accent.TButton').pack(fill=tk.X)
-            self._button(parent, tr('Installierte Optionen (*OPT?)'), lambda: self.send_console('*OPT?')).pack(
+            self._feature_button(parent, 'scpi', tr('Befehl senden'), self.send_console, 'Accent.TButton').pack(
+                fill=tk.X)
+            self._feature_button(parent, 'scpi', tr('Installierte Optionen (*OPT?)'),
+                                 lambda: self.send_console('*OPT?')).pack(
                 side=tk.BOTTOM, fill=tk.X)
             self.console_log = tk.Text(parent, background=C.SURFACE_ALT, foreground=C.INK, insertbackground=C.INK,
                                        height=9, width=35, wrap=tk.WORD, relief=tk.FLAT, padx=8, pady=8,
@@ -520,11 +544,11 @@ if tk is not None:
         def open_section(self, name):
             self.section = name
             self.show_section()
-            if self.scope.device is not None and self.pending is None:
+            if self.scope.device is not None and not self._busy():
                 self.read_section()
 
         def step_scale(self, number, direction):
-            if self.pending is not None or self.scope.device is None:
+            if self._busy() or self.scope.device is None:
                 return
             self.select_channel(number)
             variable = self.variables[self.scope.profile.channel_scale.format(n=number)]
@@ -557,7 +581,9 @@ if tk is not None:
             if self.measure_channel.get() not in channels:
                 self.measure_channel.set(channels[0])
             for number, entry in enumerate(self.channel_entries, 1):
-                entry.configure(textvariable=self.variables[profile.channel_scale.format(n=number)])
+                variable = self.variables.get(profile.channel_scale.format(n=number))
+                if variable is not None:  # hidden channel cards of models with fewer channels keep theirs
+                    entry.configure(textvariable=variable)
             if profile.measurements:
                 set_text(self.measure_results, 'Noch keine Messwerte abgerufen.')
             else:
@@ -571,10 +597,17 @@ if tk is not None:
         # ------------------------------------------------------------ state
 
         def _demo_active(self):
-            return isinstance(self.scope, DemoOscilloscope) and self.scope.device is not None
+            return isinstance(self.scope, (DemoOscilloscope, DemoHantek)) and self.scope.device is not None
+
+        def _busy(self):
+            """A job runs that the user waits for (not a picture of Run)."""
+            return self.pending is not None and not self.background
+
+        def _streaming(self):
+            return getattr(self.scope, 'streaming', False)
 
         def set_enabled(self):
-            busy = self.pending is not None or self.closing
+            busy = self._busy() or self.closing
             connected = self.scope.device is not None
             demo = self._demo_active()
             for button in self.ready_buttons:
@@ -585,6 +618,9 @@ if tk is not None:
             self.demo_button.state(['disabled' if busy or (connected and not demo) else '!disabled'])
             self.demo_box.configure(state='disabled' if connected or busy else 'readonly')
             self.search_button.state(['disabled' if connected or busy else '!disabled'])
+            for button, action in self.action_buttons:
+                supported = action in self.scope.profile.actions
+                button.state(['!disabled' if connected and supported and not busy else 'disabled'])
             for button, feature in self.feature_buttons:
                 supported = getattr(self.scope.profile, feature)
                 button.state(['!disabled' if connected and supported and not busy else 'disabled'])
@@ -607,13 +643,19 @@ if tk is not None:
 
         # ------------------------------------------------------------ device jobs
 
-        def run_job(self, function, message, callback=None, quiet=False):
+        def run_job(self, function, message, callback=None, quiet=False, failure=None, background=False):
             """Run function in the worker thread; callback(result) afterwards in the GUI thread.
-            message: status text while it runs (German template, set_text)."""
-            if self.pending is not None or self.closing:
+            message: status text while it runs (German template, set_text). failure(error): True = handled (no
+            message box). background: picture of Run, a job started meanwhile waits for it (queued)."""
+            if self.closing:
                 return
-            set_text(self.status, message)
-            self.callback, self.quiet = callback, quiet
+            if self.pending is not None:
+                if self.background and not background:
+                    self.queued = (function, message, callback, quiet, failure)
+                return
+            if not background:
+                set_text(self.status, message)
+            self.callback, self.quiet, self.failure, self.background = callback, quiet, failure, background
             scope = self.scope
 
             def guarded():
@@ -622,7 +664,7 @@ if tk is not None:
                 except Exception as error:
                     # A timed-out reply may arrive late: close before another request takes it as its answer.
                     if isinstance(error, (TimeoutError, ConnectionError)) or \
-                            type(error).__module__.startswith('pyvisa'):
+                            type(error).__module__.startswith(('pyvisa', 'usb1')):
                         try:
                             scope.disconnect()
                         except Exception:
@@ -630,7 +672,8 @@ if tk is not None:
                     raise
 
             self.pending = self.worker.submit(guarded)
-            self.set_enabled()
+            if not background:
+                self.set_enabled()
             self.poll_job = self.root.after(POLL_MS, self._poll)
 
         def _poll(self):
@@ -640,22 +683,34 @@ if tk is not None:
             if not self.pending.done():
                 self.poll_job = self.root.after(POLL_MS, self._poll)
                 return
-            callback, quiet, job = self.callback, self.quiet, self.pending
+            callback, quiet, failure, job = self.callback, self.quiet, self.failure, self.pending
             self.pending = None
+            self.background = False
             try:
                 result = job.result()
             except Exception as error:
                 self.live.set(False)
+                if getattr(self.scope, 'running', False):
+                    self.scope.running = False  # no endless repetition of the error
                 set_text(self.status, 'Fehler: %s', str(error))
                 if self.scope.device is None:
                     set_text(self.image_status, 'Verbindung getrennt – letztes Bild ist nicht aktuell')
                 self.set_enabled()
-                if not quiet:
+                if failure is not None and failure(error):
+                    pass
+                elif not quiet:
                     messagebox.showerror(tr('Oszilloskop'), str(error), parent=self.root)
+                self._run_queued()
                 return
             if callback is not None:
                 callback(result)
             self.set_enabled()
+            self._run_queued()
+
+        def _run_queued(self):
+            if self.queued is not None and self.pending is None:
+                queued, self.queued = self.queued, None
+                self.run_job(*queued)
 
         def _timeout_seconds(self):
             try:
@@ -670,7 +725,7 @@ if tk is not None:
             return timeout
 
         def connect(self):
-            if self.pending is not None:
+            if self._busy():
                 return
             if self.scope.device is not None:
                 self.live.set(False)
@@ -680,10 +735,15 @@ if tk is not None:
             if timeout is None:
                 return
             address, backend = self.address.get(), self.backend.get()
-            if self.scope is not self.device_scope:
-                self.scope = self.device_scope
+            hantek = is_hantek(address)
+            target = self.usb_scope if hantek else self.device_scope
+            if self.scope is not target:
+                self.scope = target
                 self.apply_profile()
             scope = self.scope
+            if hantek:
+                self.firmware = self.firmware or find_firmware()
+                scope.firmware = self.firmware
 
             def connect_device():
                 identity = scope.connect(address, backend)
@@ -695,32 +755,56 @@ if tk is not None:
                 set_text(self.status, 'Verbunden: %s', identity)
                 self.read_section()
 
-            self.run_job(connect_device, 'Verbindung wird aufgebaut …', connected)
+            self.run_job(connect_device, 'Verbindung wird aufgebaut …', connected,
+                         failure=self._firmware_failure if hantek else None)
+
+        def _firmware_failure(self, error):
+            """Hantek 6022BE without a known (or with an unsuitable) firmware file: let the user choose one."""
+            if not isinstance(error, FirmwareMissing):
+                return False
+            if not messagebox.askokcancel(
+                    tr('Hantek 6022BE'), str(error) + '\n\n' + tr(
+                        'Firmware-Datei jetzt auswählen? Sie gehört zu sigrok (PulseView bringt sie mit, sonst '
+                        'Paket sigrok-firmware-fx2lafw).'), parent=self.root):
+                return True
+            path = filedialog.askopenfilename(
+                parent=self.root, title=tr('Firmware für das Hantek 6022BE wählen'),
+                initialdir=os.path.dirname(self.firmware) if self.firmware else None,
+                filetypes=[(tr('Firmware'), '*.fw *.ihx *.hex'), (tr('Alle Dateien'), '*')])
+            if path:
+                self.firmware = path
+                self.root.after_idle(self.connect)
+            return True
 
         def _connected(self, identity):
             self.identity.set(identity)
             self.apply_profile()
-            self.png = None
+            self.png = self.wave = None
             self.draw_screen()
 
         def search_devices(self):
-            if self.pending is not None or self.scope.device is not None:
+            if self._busy() or self.scope.device is not None:
                 return
             backend = self.backend.get()
 
             def search():
+                hantek = hantek_devices()
                 try:
                     import pyvisa
                 except ImportError:
+                    if hantek:
+                        return hantek, []
                     raise RuntimeError(tr('Für die Verbindung zum Oszilloskop wird PyVISA benötigt '
                                           '(pip3 install --user pyvisa pyvisa-py).'))
                 manager = pyvisa.ResourceManager(backend)
                 try:
-                    return list(manager.list_resources())
+                    return hantek, list(manager.list_resources())
                 finally:
                     manager.close()
 
-            def found(resources):
+            def found(result):
+                hantek, visa = result
+                resources = hantek + visa
                 if not resources:
                     text = tr('Keine VISA-Geräte gefunden.')
                     if backend == '@py':
@@ -729,8 +813,8 @@ if tk is not None:
                     self.status.set(text)
                     messagebox.showinfo(tr('Gerätesuche'), text, parent=self.root)
                     return
-                usb = [resource for resource in resources if resource.upper().startswith('USB')]
-                self.address.set((usb or resources)[0])
+                usb = [resource for resource in visa if resource.upper().startswith('USB')]
+                self.address.set(HANTEK_ADDRESS if hantek else (usb or visa)[0])
                 set_text(self.status, 'Gefundene Geräte: %s', '  |  '.join(resources))
                 if len(resources) > 1:
                     messagebox.showinfo(tr('Gerätesuche'), tr('Gefundene Geräte:') + '\n\n' + '\n'.join(resources)
@@ -740,7 +824,7 @@ if tk is not None:
             self.run_job(search, 'Suche nach VISA-Geräten …', found)
 
         def start_demo(self):
-            if self.pending is not None:
+            if self._busy():
                 return
             if self.scope.device is not None and not self._demo_active():
                 messagebox.showinfo(tr('Demo-Modus'), tr('Bitte zuerst die echte Geräteverbindung trennen.'),
@@ -750,7 +834,8 @@ if tk is not None:
                 self.live.set(False)
                 self.run_job(self.scope.disconnect, 'Demo-Modus wird beendet …', lambda result: self.disconnected())
                 return
-            self.scope = DemoOscilloscope(PROFILES[self.demo_model.get()])
+            model = self.demo_model.get()
+            self.scope = DemoOscilloscope(PROFILES[model]) if PROFILES[model].scpi else DemoHantek()
             self.apply_profile()
 
             def connected(identity):
@@ -799,12 +884,42 @@ if tk is not None:
                 messagebox.showerror(tr('Ungültige Einstellung'), str(error), parent=self.root)
                 return
             scope = self.scope
+            if self._streaming():
+                def work():  # stopped: show the last picture again with the new settings
+                    result = scope.apply_settings(changes)
+                    return result, scope.screen() if not scope.running and scope.wave is not None else None
+
+                def done(result):
+                    self.settings_received(result[0])
+                    if result[1] is not None:
+                        self.screen_received(result[1])
+
+                self.run_job(work, 'Änderungen werden übernommen …', done)
+                return
             self.run_job(lambda: scope.apply_settings(changes), 'Änderungen werden gesendet und zurückgelesen …',
                          self.settings_received)
 
         def action(self, name):
             command = self.scope.profile.actions[name]
             scope = self.scope
+            if self._streaming():
+                fields = list(scope.profile.settings.values())
+
+                def work():  # the values may change (Auto Scale, level); stopped: a new picture shows the effect
+                    result = scope.action(command)
+                    wave = scope.screen() if not scope.running and name in ('autoscale', 'find_level', 'force') \
+                        else None
+                    return result, scope.read_settings(fields), wave
+
+                def done(result):
+                    self.settings_received(result[1])
+                    if result[2] is not None:
+                        self.screen_received(result[2])
+                    self._show_running()
+                    set_text(self.status, '%s ausgeführt.', result[0])
+
+                self.run_job(work, 'Gerätebefehl wird ausgeführt …', done)
+                return
             self.run_job(lambda: scope.action(command), 'Gerätebefehl wird gesendet …', lambda result: set_text(
                 self.status, '%s ausgeführt. Einstellungen bei Bedarf mit „Vom Gerät lesen“ aktualisieren.', result))
 
@@ -881,7 +996,7 @@ if tk is not None:
             if self.scope.device is None:
                 set_text(self.status, 'Getriggert (%s), aber kein Oszilloskop verbunden.', hit)
                 return
-            if self.pending is not None:
+            if self._busy():
                 if waited < TRIGGER_WAIT_MS:
                     self.root.after(TRIGGER_RETRY_MS, lambda: self._fire(hit, waited + TRIGGER_RETRY_MS))
                 else:
@@ -891,7 +1006,8 @@ if tk is not None:
             command = self.scope.profile.actions[action]
             scope = self.scope
             self.run_job(lambda: scope.action(command), 'Gerätebefehl wird gesendet …',
-                         lambda result: set_text(self.status, 'Getriggert (%s): %s ausgeführt.', hit, result))
+                         lambda result: (self._show_running(),
+                                         set_text(self.status, 'Getriggert (%s): %s ausgeführt.', hit, result)))
             set_text(self.status, 'Getriggert (%s): Gerätebefehl wird gesendet …', hit)
 
         # ------------------------------------------------------------ screen
@@ -900,7 +1016,14 @@ if tk is not None:
             self.run_job(self.scope.screen, 'Bildschirm wird übertragen …', self.screen_received, quiet=quiet)
 
         def screen_received(self, png):
-            self.png = png
+            if not isinstance(png, bytes):  # Waveform of a device without a screen
+                self.wave, self.png = png, None
+                self._show_running()
+                self.draw_screen()
+                if not self.scope.running:
+                    set_text(self.status, 'Bildschirm aktualisiert.')
+                return
+            self.png, self.wave = png, None
             if self.live.get():
                 set_text(self.image_status, 'Auto-Bild · %s', datetime.now().strftime('%H:%M:%S'))
             else:
@@ -913,6 +1036,9 @@ if tk is not None:
             width, height = max(canvas.winfo_width(), 2), max(canvas.winfo_height(), 2)
             canvas.delete('all')
             canvas.configure(background=C.APP_BG)
+            if self.wave is not None:
+                self.draw_waveform(canvas, width, height)
+                return
             if self.png is not None:
                 try:
                     self.photo = fitted_photo(self.png, width, height, self.photo_cache)
@@ -932,6 +1058,70 @@ if tk is not None:
                                font=self.theme.font_section)
             canvas.create_text(width / 2.0, height / 2.0 + 12, text=tr('Verbinden und „Bild aktualisieren“ wählen'),
                                fill=C.MUTED, font=self.theme.font_text)
+
+        def _show_running(self):
+            """Title row of the picture: state of the acquisition and of the trigger (streaming devices)."""
+            if not self._streaming():
+                return
+            wave, scope = self.wave, self.scope
+            parts = [lambda: tr('Läuft') if scope.running else tr('Gestoppt')]
+            if scope.running and scope.single:
+                parts = [lambda: tr('Single')]
+            if wave is not None:
+                parts.append(lambda: tr(WAVE_STATES.get(wave.state, wave.state)))
+                parts.append(rate_text(wave.rate))
+                parts.append(wave.captured.strftime('%H:%M:%S'))
+            set_text(self.image_status, ' · '.join(['%s'] * len(parts)), *parts)
+
+        def draw_waveform(self, canvas, width, height):
+            """Curves of the last Waveform on a 10 x 8 division grid (the trigger in the middle)."""
+            wave = self.wave
+            for number in range(1, 10):
+                canvas.create_line(width * number / 10.0, 0, width * number / 10.0, height, fill=C.GRID, dash=(2, 4))
+            for number in range(1, 8):
+                canvas.create_line(0, height * number / 8.0, width, height * number / 8.0, fill=C.GRID, dash=(2, 4))
+            canvas.create_line(width / 2.0, 0, width / 2.0, height, fill=C.LINE_STRONG)
+            canvas.create_line(0, height / 2.0, width, height / 2.0, fill=C.LINE_STRONG)
+            canvas.create_rectangle(0, 0, width - 1, height - 1, outline=C.LINE_STRONG)
+            span = 10 * wave.scale
+            font = self.theme.font_label
+            texts = []
+            for channel in wave.channels:
+                if not channel.shown:
+                    continue
+                color = channel_color(channel.number)
+
+                def row(volts, channel=channel):
+                    y = height / 2.0 - (volts - channel.offset) / channel.scale * height / 8.0
+                    return min(height + 2.0, max(-2.0, y))
+
+                coords = []
+                for start, low, high in zip(channel.starts, channel.lows, channel.highs):
+                    x = width / 2.0 + wave.time_of(start) / span * width
+                    coords.extend((x, row(high), x, row(low)))
+                if len(coords) >= 4:
+                    canvas.create_line(*coords, fill=color, width=1.5)
+                ground = min(height - 8.0, max(8.0, row(0)))
+                canvas.create_text(3, ground, text='%d▸' % channel.number, anchor=tk.W, fill=color, font=font)
+                texts.append((color, 'CH%d  %s/div%s' % (channel.number, si_text(channel.scale, 'V'),
+                                                         '  ' + tr('übersteuert') if channel.clipped else '')))
+            trigger = wave.trigger
+            source = wave.channels[trigger['source'] - 1] if wave.channels else None
+            if source is not None and source.shown:
+                y = height / 2.0 - (trigger['level'] - source.offset) / source.scale * height / 8.0
+                canvas.create_text(width - 3, min(height - 8.0, max(8.0, y)), text='◂T', anchor=tk.E,
+                                   fill=channel_color(source.number), font=font)
+            canvas.create_text(width / 2.0, 2, text='▾', anchor=tk.N, fill=C.WARNING, font=font)
+            x = 10
+            for color, text in texts:
+                item = canvas.create_text(x, height - 6, text=text, anchor=tk.SW, fill=color, font=font)
+                x = canvas.bbox(item)[2] + 18
+            canvas.create_text(width - 10, height - 6, anchor=tk.SE, fill=C.MUTED, font=font,
+                               text='%s/div  ·  %s  ·  %s' % (si_text(wave.scale, 's'), rate_text(wave.rate),
+                                                              '↑' if trigger['slope'] > 0 else '↓'))
+            if not wave.channels:
+                canvas.create_text(width / 2.0, height / 2.0, text=tr('Warte auf Trigger'), fill=C.MUTED,
+                                   font=self.theme.font_section)
 
         def fit_window(self, tries=20):
             """Resize the window (the pane when docked) so that the picture area has the proportions of the picture:
@@ -990,6 +1180,17 @@ if tk is not None:
                 self.refresh_screen(quiet=True)
             self.live_job = self.root.after(int(float(self.interval.get() or 2) * 1000), self.live_tick)
 
+        def stream_tick(self):
+            """Run of a streaming device (Hantek 6022BE): the next picture as soon as the last one is there."""
+            self.stream_job = None
+            if self.closing:
+                return
+            scope = self.scope
+            if self._streaming() and scope.running and scope.device is not None and self.pending is None \
+                    and self.queued is None:
+                self.run_job(scope.screen, 'Erfassung läuft …', self.screen_received, quiet=True, background=True)
+            self.stream_job = self.root.after(STREAM_MS, self.stream_tick)
+
         # ------------------------------------------------------------ files
 
         def choose_directory(self):
@@ -1005,7 +1206,8 @@ if tk is not None:
             scope = self.scope
 
             def saved(paths):
-                self.screen_received(paths[0].read_bytes())
+                if not self._streaming():  # the device picture of the saved moment
+                    self.screen_received(paths[0].read_bytes())
                 set_text(self.status, 'PNG + TXT gespeichert: %s', str(paths[0]))
 
             self.run_job(lambda: scope.capture(directory), 'Screenshot und Einstellungen werden gespeichert …', saved)
@@ -1049,6 +1251,8 @@ if tk is not None:
             channel, scope = self.measure_channel.get(), self.scope
 
             def query():
+                if hasattr(scope, 'measure'):  # computed from the samples (Hantek 6022BE)
+                    return scope.measure(channel)
                 results = []
                 for label, mnemonic, unit in MEASUREMENTS:
                     value = float(scope.query_checked(':MEASure:%s? %s' % (mnemonic, channel)))
@@ -1117,6 +1321,8 @@ if tk is not None:
                             backend=self.backend.get(), timeout=self.timeout.get(), directory=self.directory.get(),
                             interval=self.interval.get(), demo_model=self.demo_model.get(), section=self.section,
                             trigger=dict(self.trigger_setting))
+            if self.firmware:
+                settings['hantek_firmware'] = self.firmware
             try:
                 settings['sash'] = int(self.paned.sashpos(0))
             except (tk.TclError, ValueError):
@@ -1128,7 +1334,7 @@ if tk is not None:
             if self.trigger_dialog is not None and self.trigger_dialog.window.winfo_exists():
                 self.trigger_dialog.close()
             self.live.set(False)
-            for job in (self.poll_job, self.live_job, self.resize_job):
+            for job in (self.poll_job, self.live_job, self.resize_job, self.stream_job):
                 if job is not None:
                     try:
                         self.root.after_cancel(job)

@@ -77,6 +77,13 @@ if errorlevel 1 (
 ) else (
     call set "EXTRA=%%EXTRA%% --collect-all pyvisa --collect-all pyvisa_py"
 )
+rem python-libusb1 (Hantek 6022BE im Oszilloskop, erst beim Verbinden importiert; bringt libusb mit).
+%PYTHON% -c "import usb1" >nul 2>nul
+if errorlevel 1 (
+    echo python-libusb1 ist nicht installiert: Das Hantek 6022BE funktioniert in der exe nicht.
+) else (
+    call set "EXTRA=%%EXTRA%% --collect-all usb1"
+)
 echo.
 
 rem Eigener Arbeitsordner fuer PyInstaller und die Zip-Dateilisten.

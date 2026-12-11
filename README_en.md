@@ -50,7 +50,7 @@ Depending on the CAN device (chosen under "Settings > CAN interface… > Interfa
 - **sigrok-pico (Logic Analyzer):** `pyserial` and a Raspberry Pi Pico with the firmware sigrok-pico, see chapter "Logic Analyzer".
 - **Saleae Logic (Logic Analyzer):** the package `logic2-automation` (`pip3 install --user logic2-automation`, needs Python 3.7 or newer) and the Saleae software Logic 2 with automation enabled, see chapter "Logic Analyzer". Opening Logic 2 exports and the digital channels of `.sal` files needs nothing; CANtrix reads analog channels of a `.sal` file through the running Logic 2.
 - **TRACE32 (variables in the Trace Viewer):** the package `lauterbach-trace32-rcl` (`pip3 install --user lauterbach-trace32-rcl`), see chapter "TRACE32 variables".
-- **Oscilloscope:** the packages `pyvisa` and `pyvisa-py` (`pip3 install --user pyvisa pyvisa-py`), for USB also a VISA installation (e.g. Keysight IO Libraries or NI-VISA); `Pillow` scales the device image smoothly (optional). See chapter "Oscilloscope".
+- **Oscilloscope:** the packages `pyvisa` and `pyvisa-py` (`pip3 install --user pyvisa pyvisa-py`), for USB also a VISA installation (e.g. Keysight IO Libraries or NI-VISA); `Pillow` scales the device image smoothly (optional). For the Hantek 6022BE instead `libusb1` (comes with `python-can-usbtingo`), libusb (macOS: `brew install libusb`) and the firmware from sigrok. See chapter "Oscilloscope".
 
 ```bash
 pip3 install --user python-can-usbtingo
@@ -486,7 +486,7 @@ A Logic 8, Logic Pro 8 or Logic Pro 16 from Saleae. CANtrix does not talk to the
 
 ### Oscilloscope
 
-"Tools > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The model is recognized from `*IDN?` when connecting, even if the device adds a suffix to the model name.
+"Tools > Oscilloscope" controls an oscilloscope over LAN or USB via VISA: fetch and save the screen image, start and stop the acquisition, read and change settings, query measurements and send single SCPI commands. This needs `pyvisa` (chapter "Installation"); no CAN interface is required. The model is recognized from `*IDN?` when connecting, even if the device adds a suffix to the model name. The USB oscilloscope Hantek 6022BE is accessed directly over USB (without VISA, see below).
 
 **Supported models** (models whose number ends in 2, e.g. DSOX4022A or RTB2002, have 2 channels, the others 4; the window shows only as many channel cards as the device has):
 
@@ -496,6 +496,7 @@ A Logic 8, Logic Pro 8 or Logic Pro 16 from Saleae. CANtrix does not talk to the
 - **Rohde & Schwarz RTB2000:** RTB2002, RTB2004.
 - **Rohde & Schwarz RTM3000:** RTM3002, RTM3004 (additionally the coupling "DC 50 Ω").
 - **Rohde & Schwarz RTA4000:** RTA4004 (additionally the coupling "DC 50 Ω").
+- **Hantek 6022BE:** 2 channels, USB (see "Hantek 6022BE" below).
 
 Only the DSOX4024A has been tested with real hardware. The other Keysight models use its commands, the Rohde & Schwarz models the commands of the RTB2004 from its manual; single settings may differ. On the MSO models only the analog channels are shown (no digital channels). Measurements and "Save configuration…/Load configuration…" are available on Keysight devices only. Not supported are, among others, Keysight InfiniiVision 1000 X and 2000 X, Keysight Infiniium, the Rohde & Schwarz series HMO, RTC1000 and MXO as well as RTE/RTO.
 
@@ -508,6 +509,18 @@ Only the DSOX4024A has been tested with real hardware. The other Keysight models
 - **Measurements** (Keysight only): frequency, period, peak–peak, minimum and maximum of the chosen channel; also "Trigger level to 50 %" and "Clear persistence".
 - **SCPI:** sends one command per call (no semicolon); queries with `?` show the answer, binary IEEE blocks can be saved to a file.
 - **Save:** "Save PNG + TXT" writes the screen image and a text file with the device identity, time base, trigger, the basic settings of all channels and the binary setup block (Base64) to the storage location (default `~/Pictures/Oszilloscope`) in the subfolder `Screenshots_<date>`.
+
+**Hantek 6022BE.** The 6022BE is a simple USB oscilloscope (2 channels, 8 bit, up to 48 MS/s) without its own display and without SCPI. CANtrix reads the samples and draws the curves itself; trigger, time base, scaling and measurements are computed from the samples.
+
+- **Requirements:** `libusb1` (installed with `python-can-usbtingo`, otherwise `pip3 install --user libusb1`) and libusb (macOS: `brew install libusb`; on Windows install the driver **WinUSB** for the device once with Zadig). Also the firmware `fx2lafw-hantek-6022be.fw` from sigrok: the device loses its firmware when unplugged, CANtrix loads it when connecting. It is looked for in an installed PulseView app and in the firmware folders of sigrok; if it is not found, CANtrix asks for the file and remembers it. The firmware comes with PulseView (sigrok.org) or in the package `sigrok-firmware-fx2lafw`.
+- **Connect:** "Search devices" finds the device and enters `HANTEK6022BE` as the address (it can also be typed in), then "Connect". Loading the firmware takes a few seconds.
+- **Acquisition:** "▶ Run" fetches pictures continuously, "■ Stop" stops, "Single" waits for a trigger edge and stops afterwards, "Refresh image" fetches a single picture. Above the picture are the state (Running/Stopped, Triggered, Untriggered, Waiting for trigger), the sample rate and the time.
+- **Settings:** Horizontal (time / division 100 ns–200 ms, sample rate "Auto" or 100 kS/s–48 MS/s), Trigger (sweep Auto/Normal), Edge trigger (source, slope, level) and per channel display, probe factor, V/div and offset. CANtrix chooses the gain of the device (±5 V, ±2.5 V, ±1 V, ±0.5 V at the input) from V/div and offset. The trigger is in the middle of the picture. "Auto" chooses the highest sample rate up to 16 MS/s at which the picture has at most 524,288 samples per channel; from 24 MS/s on USB 2.0 is not fast enough for both channels, samples may then be missing.
+- **Auto Scale, Trigger level to 50 %, Force trigger** and the **measurements** (frequency, period, peak–peak, minimum, maximum of the last picture) are available here too. No SCPI, no "Save/Load configuration", no AC coupling (the 6022BE is always DC coupled), no calibration (the zero point may be off by a few steps).
+- **Save:** "Save PNG + TXT" writes the picture, a text file with the settings and a CSV file with all samples of the picture in volts.
+- **Demo:** the model "6022BE" in the demo mode shows a 1 kHz square wave and a 2.5 kHz sine and uses the same code paths as the device.
+
+Not yet tried with a real 6022BE (only with an emulated device).
 
 ## Plugins
 

@@ -21,7 +21,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install build and interface dependencies
-        run: python -m pip install --upgrade pyinstaller python-can lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow logic2-automation
+        run: python -m pip install --upgrade pyinstaller python-can lauterbach-trace32-rcl pyserial bleak pyvisa pyvisa-py Pillow logic2-automation libusb1
 
       - name: Build CANtrix.exe
         shell: bash
@@ -48,6 +48,7 @@ jobs:
             --collect-all winrt \
             --collect-all pyvisa \
             --collect-all pyvisa_py \
+            --collect-all usb1 \
             --collect-all saleae \
             --collect-all grpc \
             Sourcen/CANtrix.py

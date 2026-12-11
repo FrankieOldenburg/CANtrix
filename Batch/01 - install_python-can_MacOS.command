@@ -5,7 +5,8 @@
 #
 # Installed for the current user with pip:
 #   python-can              CAN interface library: live recording and sending (Trace Recorder, Generator)
-#   python-can-usbtingo     python-can plugin for the USBtingo adapter (recording, Logic Analyzer)
+#   python-can-usbtingo     python-can plugin for the USBtingo adapter (recording, Logic Analyzer);
+#                           brings libusb1 (module usb1), also used for the Hantek 6022BE (Oszilloskop)
 #   lauterbach-trace32-rcl  remote API of Lauterbach TRACE32 (reading variables in the Trace Viewer)
 #   pyserial                serial port access: sigrok-pico (Logic Analyzer), OBDLink / ELM327 adapters
 #   obd                     python-OBD: reading OBD-II trouble codes (plugin OBD_DTC.py)
@@ -14,7 +15,7 @@
 #   Pillow                  smooth scaling of the oscilloscope screen image (optional)
 #   logic2-automation       remote control of Saleae Logic 2 (Logic Analyzer, device "Saleae Logic")
 # Installed with Homebrew:
-#   libusb                  USB access library needed by the USBtingo
+#   libusb                  USB access library needed by the USBtingo and the Hantek 6022BE
 # Only python-can is required; without one of the others only its function is missing.
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -94,7 +95,7 @@ echo
 
 # libusb: system library (not a Python package) that the USBtingo needs. Installed with Homebrew,
 # which is also searched in its usual folders because a double click gives a short PATH.
-echo "Checking libusb (needed for the USBtingo) ..."
+echo "Checking libusb (needed for the USBtingo and the Hantek 6022BE) ..."
 BREW=""
 if command -v brew >/dev/null 2>&1; then
     BREW="$(command -v brew)"
@@ -104,11 +105,11 @@ elif [ -x /usr/local/bin/brew ]; then
     BREW=/usr/local/bin/brew
 fi
 if [ -z "$BREW" ]; then
-    echo "Note: Homebrew was not found (https://brew.sh). For the USBtingo please install libusb: brew install libusb"
+    echo "Note: Homebrew was not found (https://brew.sh). For the USBtingo please install libusb: brew install libusb (also for the Hantek 6022BE)"
 elif "$BREW" list libusb >/dev/null 2>&1; then
     echo "libusb is already installed."
 elif ! "$BREW" install libusb; then
-    echo "Note: libusb could not be installed. Only needed for the USBtingo."
+    echo "Note: libusb could not be installed. Only needed for the USBtingo and the Hantek 6022BE."
 fi
 echo
 
